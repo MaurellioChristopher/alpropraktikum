@@ -20,6 +20,8 @@ interface GradeRow {
   status: "saved" | "saving" | "error" | "idle";
   assistantCode?: string;
   group?: string;
+  enrollLms?: "SUDAH" | "BELUM" | "";
+  absensi?: string;
 }
 
 // Convert Moodle student data to GradeRow
@@ -36,6 +38,8 @@ const getStudentsByClassCode = (classCode: string): GradeRow[] => {
     status: "idle",
     assistantCode: s.assistantCode,
     group: s.group,
+    enrollLms: s.enrollLms || "",
+    absensi: s.absensi || "",
   }));
 };
 
@@ -135,9 +139,12 @@ export default function GradingDashboard() {
   const exportCSV = () => {
     const headers = [
       "NIM",
-      "Nama Mahasiswa",
+      "Nama Lengkap",
       "Kelas",
       "Asprak",
+      "Grup",
+      "Enroll LMS",
+      "Absensi",
       "Warming Up/TP (5%)",
       "Pre-Test (20%)",
       "Practice (15%)",
@@ -155,6 +162,9 @@ export default function GradingDashboard() {
         `"${r.name}"`,
         `"${selectedClass}"`,
         `"${asprakCode}"`,
+        `"${r.group || "-"}"`,
+        `"${r.enrollLms || "-"}"`,
+        `"${r.absensi || "-"}"`,
         effectiveWU,
         r.preTest || "0",
         r.practice || "0",
@@ -362,6 +372,9 @@ export default function GradingDashboard() {
                 <tr className="border-b border-slate-100 dark:border-white/10 text-[11px] font-mono text-slate-400">
                   <th className="pb-3 font-medium">Praktikan</th>
                   <th className="pb-3 text-center w-20">Asprak</th>
+                  <th className="pb-3 text-center w-12">Grup</th>
+                  <th className="pb-3 text-center w-20">Enroll</th>
+                  <th className="pb-3 text-center w-24">Absensi</th>
                   <th className="pb-3 text-center w-24">Warming Up<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">5%</span></th>
                   <th className="pb-3 text-center w-20">Pre-Test<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">20%</span></th>
                   <th className="pb-3 text-center w-20">Practice<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">15%</span></th>
@@ -406,6 +419,39 @@ export default function GradingDashboard() {
                           title={asstProfile ? `${asstProfile.name} (${asstProfile.position})` : `Asprak Pengampu: ${asprakCode}`}
                         >
                           {asprakCode}
+                        </span>
+                      </td>
+
+                      {/* Grup */}
+                      <td className="py-3.5 px-2 text-center font-mono font-bold text-slate-600 dark:text-neutral-300">
+                        {row.group || "-"}
+                      </td>
+
+                      {/* Enroll LMS */}
+                      <td className="py-3.5 px-2 text-center">
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                          row.enrollLms === "SUDAH"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                            : row.enrollLms === "BELUM"
+                            ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800"
+                            : "bg-slate-50 text-slate-400 border-slate-200 dark:bg-neutral-900 dark:border-neutral-800"
+                        }`}>
+                          {row.enrollLms || "-"}
+                        </span>
+                      </td>
+
+                      {/* Absensi */}
+                      <td className="py-3.5 px-2 text-center">
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                          row.absensi === "HADIR"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                            : row.absensi === "GANTI JADWAL"
+                            ? "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800"
+                            : row.absensi === "TIDAK HADIR"
+                            ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800"
+                            : "bg-slate-50 text-slate-400 border-slate-200 dark:bg-neutral-900 dark:border-neutral-800"
+                        }`}>
+                          {row.absensi || "-"}
                         </span>
                       </td>
 

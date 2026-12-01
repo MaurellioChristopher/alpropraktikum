@@ -106,20 +106,26 @@ interface StudentGradeRow {
   postTest: string;
   assistantCode?: string;
   group?: string;
+  enrollLms?: "SUDAH" | "BELUM" | "";
+  absensi?: string;
+  abnormalStatus?: "" | "TIDAK_MENGUMPULKAN" | "KECURANGAN";
 }
 
-const getStudentsByClass = (classCode: string): StudentGradeRow[] => {
+const getStudentsByClass = (classCode: string, emptyGrades = false): StudentGradeRow[] => {
   const list = MOODLE_STUDENTS_BY_CLASS[classCode] || [];
   return list.map((s) => ({
     nim: s.nim,
     name: s.name,
-    warmingUp: s.warmingUp !== null && s.warmingUp !== undefined ? s.warmingUp.toString() : "",
-    preTest: s.preTest !== null && s.preTest !== undefined ? s.preTest.toString() : "",
-    practice: s.practice !== null && s.practice !== undefined ? s.practice.toString() : "",
-    jurnal: s.jurnal !== null && s.jurnal !== undefined ? s.jurnal.toString() : "",
-    postTest: s.postTest !== null && s.postTest !== undefined ? s.postTest.toString() : "",
+    warmingUp: !emptyGrades && s.warmingUp !== null && s.warmingUp !== undefined ? s.warmingUp.toString() : "",
+    preTest: !emptyGrades && s.preTest !== null && s.preTest !== undefined ? s.preTest.toString() : "",
+    practice: !emptyGrades && s.practice !== null && s.practice !== undefined ? s.practice.toString() : "",
+    jurnal: !emptyGrades && s.jurnal !== null && s.jurnal !== undefined ? s.jurnal.toString() : "",
+    postTest: !emptyGrades && s.postTest !== null && s.postTest !== undefined ? s.postTest.toString() : "",
     assistantCode: s.assistantCode,
     group: s.group,
+    enrollLms: s.enrollLms || "",
+    absensi: emptyGrades ? "" : (s.absensi || ""),
+    abnormalStatus: "",
   }));
 };
 
@@ -394,17 +400,28 @@ export default function AssistantDashboard() {
   const [attendanceSearchQuery, setAttendanceSearchQuery] = useState("");
   const [gradeSearchQuery, setGradeSearchQuery] = useState("");
   const [selectedGradeAsprak, setSelectedGradeAsprak] = useState<string>("ALL");
+  const [selectedGradeModul, setSelectedGradeModul] = useState<1 | 2 | 3>(1);
+  const [showRekapAngkatan, setShowRekapAngkatan] = useState<boolean>(false);
 
   // State Absensi Praktikan per class (key: NIM)
   const [attendance, setAttendance] = useState<Record<string, "Hadir" | "Terlambat" | "Izin" | "Sakit" | "Alpa">>({});
 
-  // State Penilaian Praktikan per class
+  // State Penilaian Praktikan per class (Modul 1 = gradesByClass, Modul 2 & 3 = gradesByModul)
   const [gradesByClass, setGradesByClass] = useState<Record<string, StudentGradeRow[]>>(() => {
     const initial: Record<string, StudentGradeRow[]> = {};
     for (const cls of SI50_CLASSES) {
-      initial[cls.code] = getStudentsByClass(cls.code);
+      initial[cls.code] = getStudentsByClass(cls.code, false);
     }
     return initial;
+  });
+  const [gradesByModul, setGradesByModul] = useState<Record<2 | 3, Record<string, StudentGradeRow[]>>>(() => {
+    const m2: Record<string, StudentGradeRow[]> = {};
+    const m3: Record<string, StudentGradeRow[]> = {};
+    for (const cls of SI50_CLASSES) {
+      m2[cls.code] = getStudentsByClass(cls.code, true);
+      m3[cls.code] = getStudentsByClass(cls.code, true);
+    }
+    return { 2: m2, 3: m3 };
   });
   const [gradeLocked, setGradeLocked] = useState(false);
 
@@ -688,6 +705,13 @@ export default function AssistantDashboard() {
     setAttendance((prev) => ({ ...prev, [nim]: status }));
   };
 
+  const getActiveModuleGrades = (classCode: string, modul: 1 | 2 | 3 = selectedGradeModul): StudentGradeRow[] => {
+    if (modul === 1) {
+      return gradesByClass[classCode] || getStudentsByClass(classCode, false);
+    }
+    return gradesByModul[modul][classCode] || getStudentsByClass(classCode, true);
+  };
+
   const handleGradeChange = (
     idx: number,
     field: "warmingUp" | "preTest" | "practice" | "jurnal" | "postTest",
@@ -698,16 +722,60 @@ export default function AssistantDashboard() {
     const num = Number(val);
     if (num > 100) return;
 
-    setGradesByClass((prev) => {
-      const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode))];
-      if (copy[idx]) {
-        copy[idx] = { ...copy[idx], [field]: val };
-      }
-      return { ...prev, [selectedClassCode]: copy };
-    });
+    if (selectedGradeModul === 1) {
+      setGradesByClass((prev) => {
+        const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode, false))];
+        if (copy[idx]) {
+          copy[idx] = { ...copy[idx], [field]: val };
+        }
+        return { ...prev, [selectedClassCode]: copy };
+      });
+    } else {
+      const m = selectedGradeModul;
+      setGradesByModul((prev) => {
+        const modMap = { ...prev[m] };
+        const copy = [...(modMap[selectedClassCode] || getStudentsByClass(selectedClassCode, true))];
+        if (copy[idx]) {
+          copy[idx] = { ...copy[idx], [field]: val };
+        }
+        modMap[selectedClassCode] = copy;
+        return { ...prev, [m]: modMap };
+      });
+    }
+  };
+
+  const handleGradeMetaChange = (
+    idx: number,
+    field: "enrollLms" | "absensi" | "abnormalStatus",
+    val: string
+  ) => {
+    if (gradeLocked) return;
+    if (selectedGradeModul === 1) {
+      setGradesByClass((prev) => {
+        const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode, false))];
+        if (copy[idx]) {
+          copy[idx] = { ...copy[idx], [field]: val as any };
+        }
+        return { ...prev, [selectedClassCode]: copy };
+      });
+    } else {
+      const m = selectedGradeModul;
+      setGradesByModul((prev) => {
+        const modMap = { ...prev[m] };
+        const copy = [...(modMap[selectedClassCode] || getStudentsByClass(selectedClassCode, true))];
+        if (copy[idx]) {
+          copy[idx] = { ...copy[idx], [field]: val as any };
+        }
+        modMap[selectedClassCode] = copy;
+        return { ...prev, [m]: modMap };
+      });
+    }
   };
 
   const calcFinalScore = (row: StudentGradeRow) => {
+    if (row.abnormalStatus === "TIDAK_MENGUMPULKAN" || row.abnormalStatus === "KECURANGAN") {
+      return "0.00";
+    }
     const wu = parseFloat(row.warmingUp) || 0;
     const pre = parseFloat(row.preTest) || 0;
     const prac = parseFloat(row.practice) || 0;
@@ -722,35 +790,43 @@ export default function AssistantDashboard() {
   };
 
   const handleExportCSV = () => {
-    const list = gradesByClass[selectedClassCode] || getStudentsByClass(selectedClassCode);
+    const list = getActiveModuleGrades(selectedClassCode, selectedGradeModul);
     const headers = [
       "NIM",
-      "Nama Mahasiswa",
+      "Nama Lengkap",
       "Kelas",
-      "Asprak",
+      "Kode Asisten",
+      "Grup",
+      "Enroll LMS",
+      "Absensi",
       "Warming Up/TP (5%)",
       "Pre-Test (20%)",
       "Practice (15%)",
       "Jurnal (20%)",
       "Post-Test (40%)",
       "Nilai Akhir",
+      "Keterangan",
     ];
     const rows = list.map((r) => {
       const preVal = parseFloat(r.preTest) || 0;
       const wuVal = parseFloat(r.warmingUp) || 0;
       const effectiveWU = preVal <= 50 ? 0 : wuVal;
-      const asprakCode = getAssistantCodeForStudent(r.nim, r.name);
+      const asprakCode = r.assistantCode || getAssistantCodeForStudent(r.nim, r.name);
       return [
         `"${r.nim}"`,
         `"${r.name}"`,
         `"${selectedClassCode}"`,
         `"${asprakCode}"`,
+        `"${r.group || "-"}"`,
+        `"${r.enrollLms || "-"}"`,
+        `"${r.absensi || "-"}"`,
         effectiveWU,
         r.preTest || "0",
         r.practice || "0",
         r.jurnal || "0",
         r.postTest || "0",
         calcFinalScore(r),
+        `"${r.abnormalStatus === "TIDAK_MENGUMPULKAN" ? "Tidak Mengumpulkan (0%)" : r.abnormalStatus === "KECURANGAN" ? "Kecurangan (0%)" : "Normal"}"`,
       ];
     });
     const csvContent =
@@ -759,7 +835,7 @@ export default function AssistantDashboard() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Nilai_Alpro_${selectedClassCode}_LMS_Telkom.csv`);
+    link.setAttribute("download", `Rekap_Nilai_Alpro_Modul${selectedGradeModul}_${selectedClassCode}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1625,10 +1701,10 @@ export default function AssistantDashboard() {
           </div>
         )}
 
-        {/* 3. PENILAIAN PRAKTIKAN TAB (5 KOMPONEN LMS CE-LOE) */}
+        {/* 3. PENILAIAN PRAKTIKAN TAB (FORMAT REKAP EXCEL: MODUL 1-3, ENROLL LMS, ABSENSI, 5 KOMPONEN, COLORCODING) */}
         {activeTab === "penilaian" && (() => {
-          const currentGrades = gradesByClass[selectedClassCode] || getStudentsByClass(selectedClassCode);
-          
+          const currentGrades = getActiveModuleGrades(selectedClassCode, selectedGradeModul);
+
           // List asprak yang mengampu di kelas ini
           const currentClassAspraks = Array.from(
             new Set(
@@ -1647,16 +1723,29 @@ export default function AssistantDashboard() {
             return (
               r.name.toLowerCase().includes(q) ||
               r.nim.includes(q) ||
-              asprakCode.toLowerCase().includes(q)
+              asprakCode.toLowerCase().includes(q) ||
+              (r.group || "").toLowerCase().includes(q)
             );
           });
 
+          // Statistik Kelas untuk Modul aktif
+          const gradedScores = filteredRows
+            .filter((r) => r.warmingUp !== "" || r.preTest !== "" || r.practice !== "" || r.jurnal !== "" || r.postTest !== "" || r.abnormalStatus)
+            .map((r) => parseFloat(calcFinalScore(r)) || 0);
+          const classAverage = gradedScores.length > 0
+            ? (gradedScores.reduce((acc, v) => acc + v, 0) / gradedScores.length).toFixed(2)
+            : "0.00";
+          const totalHadirCount = filteredRows.filter((r) => {
+            const ab = (r.absensi || "").toUpperCase();
+            return ab === "HADIR" || ab === "GANTI JADWAL";
+          }).length;
+
           return (
-            <div className="bg-white dark:bg-[#0e071a] rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-purple-950/60 shadow-xs space-y-6 transition-colors">
+            <div className="bg-white dark:bg-[#0e071a] rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-purple-950/60 shadow-xs space-y-5 transition-colors">
               <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 dark:border-neutral-800 pb-5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Penilaian Praktikan</h2>
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Rekap &amp; Penilaian Praktikan</h2>
                     <span className="text-[10px] font-mono font-bold bg-purple-100 dark:bg-purple-900/40 text-purple-900 dark:text-purple-300 px-2 py-0.5 rounded">
                       LMS Telkom University
                     </span>
@@ -1676,6 +1765,19 @@ export default function AssistantDashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Tombol Rekap Angkatan SI-50 */}
+                  <button
+                    type="button"
+                    onClick={() => setShowRekapAngkatan((v) => !v)}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border ${
+                      showRekapAngkatan
+                        ? "bg-purple-600 text-white border-purple-600 shadow-xs"
+                        : "bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 hover:bg-purple-100"
+                    }`}
+                  >
+                    <span>{showRekapAngkatan ? "Tutup Rekap SI-50" : "Rekap Angkatan SI-50"}</span>
+                  </button>
+
                   {/* Tombol Sinkronisasi Live LMS */}
                   <button
                     type="button"
@@ -1697,14 +1799,6 @@ export default function AssistantDashboard() {
                   >
                     <KeyRound size={13} className="text-purple-600 dark:text-purple-400" />
                     <span>Token LMS</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => switchTab("absensi")}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-700 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer"
-                  >
-                    <span>← Presensi</span>
                   </button>
 
                   <Link
@@ -1739,9 +1833,87 @@ export default function AssistantDashboard() {
                 </div>
               </div>
 
-              {/* Class switcher & search bar & Asprak filter */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800">
+              {/* Panel Rekap Angkatan SI-50 (Sesuai Sheet Rekap Utama Excel) */}
+              {showRekapAngkatan && (
+                <div className="bg-slate-50 dark:bg-neutral-900/70 border border-purple-200 dark:border-purple-900/60 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-purple-800 dark:text-purple-300">
+                        Rata-Rata Nilai &amp; Kehadiran Praktikum Alpro 2026 — Angkatan SI-50 (Modul {selectedGradeModul})
+                      </h3>
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+                        Klik kelas untuk langsung membuka lembar penilaian kelas tersebut.
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono font-bold bg-purple-600 text-white px-2.5 py-1 rounded-lg">
+                      Total 576 Praktikan (15 Kelas)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2">
+                    {SI50_CLASSES.map((cls) => {
+                      const clsRows = getActiveModuleGrades(cls.code, selectedGradeModul);
+                      const clsScored = clsRows
+                        .filter((r) => r.warmingUp !== "" || r.preTest !== "" || r.practice !== "" || r.jurnal !== "" || r.postTest !== "" || r.abnormalStatus)
+                        .map((r) => parseFloat(calcFinalScore(r)) || 0);
+                      const clsAvg = clsScored.length > 0
+                        ? (clsScored.reduce((a, b) => a + b, 0) / clsScored.length).toFixed(2)
+                        : "-";
+                      const clsHadir = clsRows.filter((r) => {
+                        const ab = (r.absensi || "").toUpperCase();
+                        return ab === "HADIR" || ab === "GANTI JADWAL";
+                      }).length;
+                      const isActive = cls.code === selectedClassCode;
+                      return (
+                        <button
+                          key={cls.code}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClassCode(cls.code);
+                            setSelectedGradeAsprak("ALL");
+                          }}
+                          className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-purple-600 text-white border-purple-600 shadow-xs"
+                              : "bg-white dark:bg-neutral-900 border-slate-200 dark:border-neutral-800 hover:border-purple-400"
+                          }`}
+                        >
+                          <div className={`text-[10px] font-mono font-bold ${isActive ? "text-purple-100" : "text-slate-500 dark:text-neutral-400"}`}>
+                            {cls.name}
+                          </div>
+                          <div className={`text-sm font-mono font-extrabold mt-0.5 ${isActive ? "text-white" : "text-purple-700 dark:text-purple-300"}`}>
+                            {clsAvg}
+                          </div>
+                          <div className={`text-[10px] font-mono ${isActive ? "text-purple-200" : "text-slate-400 dark:text-neutral-500"}`}>
+                            Hadir: {clsHadir}/{clsRows.length}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Modul Selector + Class switcher & search bar & Asprak filter */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800">
                 <div className="flex flex-wrap items-center gap-3">
+                  {/* Selector Modul 1 / 2 / 3 */}
+                  <div className="inline-flex rounded-lg bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 p-0.5">
+                    {([1, 2, 3] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setSelectedGradeModul(m)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all cursor-pointer ${
+                          selectedGradeModul === m
+                            ? "bg-purple-600 text-white shadow-2xs"
+                            : "text-slate-600 dark:text-neutral-400 hover:text-purple-700"
+                        }`}
+                      >
+                        MODUL {m}
+                      </button>
+                    ))}
+                  </div>
+
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold text-slate-700 dark:text-neutral-300 shrink-0">Kelas:</span>
                     <select
@@ -1800,11 +1972,11 @@ export default function AssistantDashboard() {
                   )}
                 </div>
 
-                <div className="relative min-w-[220px]">
+                <div className="relative min-w-[210px]">
                   <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Cari praktikan / asprak..."
+                    placeholder="Cari praktikan / asprak / grup..."
                     value={gradeSearchQuery}
                     onChange={(e) => setGradeSearchQuery(e.target.value)}
                     className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-lg text-xs font-mono placeholder:text-slate-400 focus:outline-none focus:border-purple-500"
@@ -1812,26 +1984,30 @@ export default function AssistantDashboard() {
                 </div>
               </div>
 
-              {/* Spreadsheet Table with 5 Components + Asprak Pengampu */}
-              <div className="border border-slate-200 dark:border-neutral-800 rounded-xl overflow-x-auto scrollbar-thin max-h-[520px]">
-                <table className="w-full text-left text-xs whitespace-nowrap min-w-[940px]">
+              {/* Spreadsheet Table Format Rekap Excel: NIM, NAMA, ASISTEN, GRUP, ENROLL LMS, ABSENSI, 5 KOMPONEN, NILAI AKHIR, KET */}
+              <div className="border border-slate-200 dark:border-neutral-800 rounded-xl overflow-x-auto scrollbar-thin max-h-[540px]">
+                <table className="w-full text-left text-xs whitespace-nowrap min-w-[1180px]">
                   <thead className="bg-[#0e071a] dark:bg-[#140826] text-white text-[10px] font-mono uppercase tracking-wider sticky top-0 z-10">
                     <tr>
-                      <th className="px-5 py-3.5">NIM</th>
-                      <th className="px-5 py-3.5">Nama Mahasiswa</th>
-                      <th className="px-3 py-3.5 text-center text-purple-200 w-24">Asprak</th>
-                      <th className="px-2 py-3.5 text-right w-24 text-purple-200">Warming Up/TP (5%)</th>
-                      <th className="px-2 py-3.5 text-right w-24 text-purple-200">Pre-Test (20%)</th>
-                      <th className="px-2 py-3.5 text-right w-24 text-purple-200">Practice (15%)</th>
-                      <th className="px-2 py-3.5 text-right w-24 text-purple-200">Jurnal (20%)</th>
-                      <th className="px-2 py-3.5 text-right w-24 text-purple-200">Post-Test (40%)</th>
-                      <th className="px-5 py-3.5 text-right text-purple-300">Nilai Akhir</th>
+                      <th className="px-4 py-3.5">NIM</th>
+                      <th className="px-4 py-3.5">Nama Lengkap</th>
+                      <th className="px-2.5 py-3.5 text-center text-purple-200">Asprak</th>
+                      <th className="px-2 py-3.5 text-center text-purple-200">Grup</th>
+                      <th className="px-2.5 py-3.5 text-center text-purple-200">Enroll LMS</th>
+                      <th className="px-2.5 py-3.5 text-center text-purple-200">Absensi M{selectedGradeModul}</th>
+                      <th className="px-2 py-3.5 text-right w-22 text-purple-200">Warming Up (5%)</th>
+                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Pre-Test (20%)</th>
+                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Practice (15%)</th>
+                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Jurnal (20%)</th>
+                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Post-Test (40%)</th>
+                      <th className="px-4 py-3.5 text-right text-purple-300">Nilai Akhir</th>
+                      <th className="px-3 py-3.5 text-center text-purple-200">Ket</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-neutral-800/80">
                     {filteredRows.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-8 text-slate-400 font-mono">
+                        <td colSpan={13} className="text-center py-8 text-slate-400 font-mono">
                           Tidak ada mahasiswa yang cocok dengan filter pencarian &quot;{gradeSearchQuery}&quot;
                         </td>
                       </tr>
@@ -1843,18 +2019,77 @@ export default function AssistantDashboard() {
                         const isWuVoid = vPre <= 50 && vWU > 0;
                         const asprakCode = row.assistantCode || getAssistantCodeForStudent(row.nim, row.name);
                         const asstProfile = getAssistantByCode(asprakCode);
+                        const enrollVal = row.enrollLms || "";
+                        const absVal = (row.absensi || "").toUpperCase();
+                        const isTidakMengumpulkan = row.abnormalStatus === "TIDAK_MENGUMPULKAN";
+                        const isKecurangan = row.abnormalStatus === "KECURANGAN";
 
                         return (
-                          <tr key={row.nim} className="hover:bg-slate-50 dark:hover:bg-neutral-900/60">
-                            <td className="px-5 py-3 font-mono font-semibold text-slate-700 dark:text-neutral-300">{row.nim}</td>
-                            <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">{row.name}</td>
-                            <td className="px-3 py-3 text-center">
+                          <tr
+                            key={row.nim}
+                            className={
+                              isKecurangan
+                                ? "bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100/70"
+                                : isTidakMengumpulkan
+                                ? "bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70"
+                                : "hover:bg-slate-50 dark:hover:bg-neutral-900/60"
+                            }
+                          >
+                            <td className="px-4 py-2.5 font-mono font-semibold text-slate-700 dark:text-neutral-300">{row.nim}</td>
+                            <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-white">{row.name}</td>
+                            <td className="px-2.5 py-2.5 text-center">
                               <span
-                                className="inline-flex items-center px-2.5 py-0.5 rounded text-[10px] font-mono font-extrabold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/60 shadow-2xs"
+                                className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/60 shadow-2xs"
                                 title={asstProfile ? `${asstProfile.name} (${asstProfile.position})` : `Asprak Pengampu: ${asprakCode}`}
                               >
                                 {asprakCode}
                               </span>
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-mono font-bold text-slate-600 dark:text-neutral-300">
+                              {row.group || "-"}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              <select
+                                value={enrollVal}
+                                disabled={gradeLocked}
+                                onChange={(e) => handleGradeMetaChange(originalIdx, "enrollLms", e.target.value)}
+                                className={`text-[10px] font-mono font-bold px-2 py-1 rounded border cursor-pointer ${
+                                  enrollVal === "SUDAH"
+                                    ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                                    : enrollVal === "BELUM"
+                                    ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                                    : "bg-slate-50 dark:bg-neutral-900 text-slate-500 dark:text-neutral-400 border-slate-200 dark:border-neutral-700"
+                                }`}
+                              >
+                                <option value="">-</option>
+                                <option value="SUDAH">SUDAH</option>
+                                <option value="BELUM">BELUM</option>
+                              </select>
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center">
+                              <select
+                                value={absVal}
+                                disabled={gradeLocked}
+                                onChange={(e) => handleGradeMetaChange(originalIdx, "absensi", e.target.value)}
+                                className={`text-[10px] font-mono font-bold px-2 py-1 rounded border cursor-pointer ${
+                                  absVal === "HADIR"
+                                    ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                                    : absVal === "GANTI JADWAL"
+                                    ? "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800"
+                                    : absVal === "TIDAK HADIR"
+                                    ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                                    : absVal === "IZIN" || absVal === "SAKIT"
+                                    ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                    : "bg-slate-50 dark:bg-neutral-900 text-slate-500 dark:text-neutral-400 border-slate-200 dark:border-neutral-700"
+                                }`}
+                              >
+                                <option value="">-</option>
+                                <option value="HADIR">HADIR</option>
+                                <option value="GANTI JADWAL">GANTI JADWAL</option>
+                                <option value="TIDAK HADIR">TIDAK HADIR</option>
+                                <option value="IZIN">IZIN</option>
+                                <option value="SAKIT">SAKIT</option>
+                              </select>
                             </td>
                             <td className="px-2 py-2">
                               <input
@@ -1916,8 +2151,33 @@ export default function AssistantDashboard() {
                                 className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
                               />
                             </td>
-                            <td className="px-5 py-3 text-right font-mono font-bold text-sm text-purple-700 dark:text-purple-400">
+                            <td className={`px-4 py-2.5 text-right font-mono font-bold text-sm ${
+                              isKecurangan
+                                ? "text-rose-600 dark:text-rose-400"
+                                : isTidakMengumpulkan
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-purple-700 dark:text-purple-400"
+                            }`}>
                               {calcFinalScore(row)}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <select
+                                value={row.abnormalStatus || ""}
+                                disabled={gradeLocked}
+                                onChange={(e) => handleGradeMetaChange(originalIdx, "abnormalStatus", e.target.value)}
+                                className={`text-[10px] font-mono font-bold px-1.5 py-1 rounded border cursor-pointer ${
+                                  isKecurangan
+                                    ? "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300"
+                                    : isTidakMengumpulkan
+                                    ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300"
+                                    : "bg-slate-50 dark:bg-neutral-900 text-slate-500 dark:text-neutral-400 border-slate-200 dark:border-neutral-700"
+                                }`}
+                                title="Colorcoding Nilai Abnormal"
+                              >
+                                <option value="">Normal</option>
+                                <option value="TIDAK_MENGUMPULKAN">Tdk Kumpul (0%)</option>
+                                <option value="KECURANGAN">Kecurangan (0%)</option>
+                              </select>
                             </td>
                           </tr>
                         );
@@ -1925,6 +2185,32 @@ export default function AssistantDashboard() {
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Footer Ringkasan Kelas & Colorcoding Nilai Abnormal (Sesuai Format Excel) */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-neutral-800">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+                  <div className="flex items-center gap-2 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 px-3 py-1.5 rounded-lg">
+                    <span className="text-slate-600 dark:text-neutral-400 font-bold">RATA-RATA MODUL {selectedGradeModul}:</span>
+                    <span className="text-sm font-extrabold text-purple-700 dark:text-purple-300">{classAverage}</span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-lg">
+                    <span className="text-slate-600 dark:text-neutral-400 font-bold">TOTAL KEHADIRAN MODUL {selectedGradeModul}:</span>
+                    <span className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
+                      {totalHadirCount} / {filteredRows.length}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                  <span className="font-bold text-slate-500 dark:text-neutral-400 uppercase">Colorcoding Nilai Abnormal:</span>
+                  <span className="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold">
+                    Tidak Mengumpulkan → Final 0%
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
+                    Kecurangan → Final 0%
+                  </span>
+                </div>
               </div>
             </div>
           );
