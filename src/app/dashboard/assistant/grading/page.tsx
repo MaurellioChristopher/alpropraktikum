@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Download, Search, CheckCircle2, Lock, ArrowLeft, ChevronDown, GraduationCap, RefreshCw } from "lucide-react";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
 import { SI50_CLASSES } from "@/lib/si-classes";
 import { MOODLE_STUDENTS_BY_CLASS, LMS_ALPRO_METADATA, MoodleStudentGrade } from "@/data/moodle-alpro-students";
 import { getAssistantCodeForStudent } from "@/data/alpro-schedule-plotting";
 import { getAssistantByCode, ALPRO_ASSISTANTS } from "@/data/assistants-roster";
+import { fetchStudentGradesFromDb, upsertStudentGradeToDb } from "@/lib/supabase/practicum-db";
 import Link from "next/link";
 
 interface GradeRow {
@@ -53,6 +54,35 @@ export default function GradingDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchStudentGradesFromDb().then((rows) => {
+      if (!rows || rows.length === 0) return;
+      const m1Rows = rows.filter((r) => r.modul === 1);
+      if (m1Rows.length === 0) return;
+      setClassDataStore((prev) => {
+        const next = { ...prev };
+        for (const r of m1Rows) {
+          const list = [...(next[r.classCode] || getStudentsByClassCode(r.classCode))];
+          const i = list.findIndex((s) => s.nim === r.nim);
+          if (i >= 0) {
+            list[i] = {
+              ...list[i],
+              enrollLms: r.enrollLms ?? list[i].enrollLms,
+              absensi: r.absensi ?? list[i].absensi,
+              warmingUp: r.warmingUp || list[i].warmingUp,
+              preTest: r.preTest || list[i].preTest,
+              practice: r.practice || list[i].practice,
+              jurnal: r.jurnal || list[i].jurnal,
+              postTest: r.postTest || list[i].postTest,
+            };
+            next[r.classCode] = list;
+          }
+        }
+        return next;
+      });
+    });
+  }, []);
 
   const handleSyncLMS = async () => {
     setIsSyncing(true);
@@ -124,6 +154,22 @@ export default function GradingDashboard() {
       ...prev,
       [selectedClass]: updated
     }));
+
+    void upsertStudentGradeToDb({
+      modul: 1,
+      classCode: selectedClass,
+      nim: updated[idx].nim,
+      name: updated[idx].name,
+      assistantCode: updated[idx].assistantCode,
+      group: updated[idx].group,
+      enrollLms: updated[idx].enrollLms,
+      absensi: updated[idx].absensi,
+      warmingUp: updated[idx].warmingUp,
+      preTest: updated[idx].preTest,
+      practice: updated[idx].practice,
+      jurnal: updated[idx].jurnal,
+      postTest: updated[idx].postTest,
+    });
 
     setTimeout(() => {
       setClassDataStore(prev => {

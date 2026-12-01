@@ -18,6 +18,11 @@ import {
   getAssistantDutyStatus,
 } from "@/data/alpro-schedule-plotting";
 import {
+  fetchAsprakAttendanceFromDb,
+  insertAsprakAttendanceToDb,
+  deleteAsprakAttendanceFromDb,
+} from "@/lib/supabase/practicum-db";
+import {
   Camera,
   SwitchCamera,
   RotateCw,
@@ -300,6 +305,20 @@ export default function PresensiAsprakPage() {
       } catch (err) {
         console.warn("Could not load attendance from localStorage", err);
       }
+
+      // Sinkronkan dengan database Supabase
+      fetchAsprakAttendanceFromDb().then((dbLogs) => {
+        if (dbLogs && dbLogs.length > 0) {
+          const cleanedDb = dbLogs.map((rec: any) => ({
+            ...rec,
+            assistantRole: sanitizeRoleLabel(rec.assistantRole),
+          }));
+          setAttendanceLogs(cleanedDb);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedDb));
+          } catch {}
+        }
+      });
     }
   }, []);
 
@@ -537,6 +556,7 @@ export default function PresensiAsprakPage() {
       setActivePhotoModal(null);
     }
     setDeleteTargetRecord(null);
+    void deleteAsprakAttendanceFromDb(recordId);
   };
 
   // Submit attendance record
@@ -585,6 +605,7 @@ export default function PresensiAsprakPage() {
       }
     }
 
+    void insertAsprakAttendanceToDb(newRecord);
     setIsSubmittedSuccess(true);
   };
 

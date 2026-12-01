@@ -25,6 +25,18 @@ import {
   ALL_SHIFT_PLOTTINGS,
   getAssistantCodeForStudent,
 } from "@/data/alpro-schedule-plotting";
+import {
+  fetchStudentGradesFromDb,
+  upsertStudentGradeToDb,
+  fetchLabDocumentationFromDb,
+  upsertLabDocumentationToDb,
+  fetchShiftSwapsFromDb,
+  upsertShiftSwapToDb,
+  deleteShiftSwapFromDb,
+  fetchCheatingReportsFromDb,
+  upsertCheatingReportToDb,
+  deleteCheatingReportFromDb,
+} from "@/lib/supabase/practicum-db";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import {
@@ -259,6 +271,75 @@ export default function AssistantDashboard() {
           setSwaps(JSON.parse(savedSwaps));
         }
       } catch (e) {}
+
+      // Sinkronkan Penilaian, Laporan Kecurangan, dan Pertukaran Shift dari Supabase
+      fetchStudentGradesFromDb().then((rows) => {
+        if (!rows || rows.length === 0) return;
+        setGradesByClass((prev) => {
+          const next = { ...prev };
+          for (const r of rows.filter((x) => x.modul === 1)) {
+            const list = [...(next[r.classCode] || getStudentsByClass(r.classCode, false))];
+            const i = list.findIndex((s) => s.nim === r.nim);
+            if (i >= 0) {
+              list[i] = {
+                ...list[i],
+                enrollLms: r.enrollLms ?? list[i].enrollLms,
+                absensi: r.absensi ?? list[i].absensi,
+                warmingUp: r.warmingUp || list[i].warmingUp,
+                preTest: r.preTest || list[i].preTest,
+                practice: r.practice || list[i].practice,
+                jurnal: r.jurnal || list[i].jurnal,
+                postTest: r.postTest || list[i].postTest,
+                abnormalStatus: r.abnormalStatus ?? list[i].abnormalStatus,
+              };
+              next[r.classCode] = list;
+            }
+          }
+          return next;
+        });
+
+        setGradesByModul((prev) => {
+          const next = { 2: { ...prev[2] }, 3: { ...prev[3] } };
+          for (const r of rows.filter((x) => x.modul === 2 || x.modul === 3)) {
+            const m = r.modul as 2 | 3;
+            const list = [...(next[m][r.classCode] || getStudentsByClass(r.classCode, true))];
+            const i = list.findIndex((s) => s.nim === r.nim);
+            if (i >= 0) {
+              list[i] = {
+                ...list[i],
+                enrollLms: r.enrollLms ?? list[i].enrollLms,
+                absensi: r.absensi ?? list[i].absensi,
+                warmingUp: r.warmingUp,
+                preTest: r.preTest,
+                practice: r.practice,
+                jurnal: r.jurnal,
+                postTest: r.postTest,
+                abnormalStatus: r.abnormalStatus ?? "",
+              };
+              next[m][r.classCode] = list;
+            }
+          }
+          return next;
+        });
+      });
+
+      fetchCheatingReportsFromDb().then((dbReports) => {
+        if (dbReports && dbReports.length > 0) {
+          setCheatingReports(dbReports);
+          try {
+            localStorage.setItem("alpro_cheating_reports", JSON.stringify(dbReports));
+          } catch {}
+        }
+      });
+
+      fetchShiftSwapsFromDb().then((dbSwaps) => {
+        if (dbSwaps && dbSwaps.length > 0) {
+          setSwaps(dbSwaps);
+          try {
+            localStorage.setItem("alpro_official_swaps", JSON.stringify(dbSwaps));
+          } catch {}
+        }
+      });
 
       const handlePop = () => {
         const params = new URLSearchParams(window.location.search);
@@ -500,20 +581,28 @@ export default function AssistantDashboard() {
           time: timeStr,
           note: `Dokumentasi ${phase} praktikum Shift ${docShiftNumber}`,
         };
-        setDocPhotos((prev) => ({
-          ...prev,
-          [phase]: [newPhoto, ...prev[phase]],
-        }));
+        setDocPhotos((prev) => {
+          const nextList = [newPhoto, ...prev[phase]];
+          void upsertLabDocumentationToDb(docShiftNumber, phase, docNotes[phase], nextList, sessionUser);
+          return {
+            ...prev,
+            [phase]: nextList,
+          };
+        });
       }
     };
     reader.readAsDataURL(file);
   };
 
   const handleDeleteDocPhoto = (phase: "sebelum" | "sedang" | "sesudah", photoId: string) => {
-    setDocPhotos((prev) => ({
-      ...prev,
-      [phase]: prev[phase].filter((p) => p.id !== photoId),
-    }));
+    setDocPhotos((prev) => {
+      const nextList = prev[phase].filter((p) => p.id !== photoId);
+      void upsertLabDocumentationToDb(docShiftNumber, phase, docNotes[phase], nextList, sessionUser);
+      return {
+        ...prev,
+        [phase]: nextList,
+      };
+    });
   };
 
   const setDocVideoElement = (node: HTMLVideoElement | null) => {
@@ -579,9 +668,8 @@ export default function AssistantDashboard() {
     const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
     const now = new Date();
     const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
-    setDocPhotos((prev) => ({
-      ...prev,
-      [docPhase]: [
+    setDocPhotos((prev) => {
+      const nextList = [
         {
           id: `cam-${Date.now()}`,
           url: dataUrl,
@@ -589,8 +677,13 @@ export default function AssistantDashboard() {
           note: `Dokumentasi ${docPhase} praktikum Shift ${docShiftNumber}`,
         },
         ...prev[docPhase],
-      ],
-    }));
+      ];
+      void upsertLabDocumentationToDb(docShiftNumber, docPhase, docNotes[docPhase], nextList, sessionUser);
+      return {
+        ...prev,
+        [docPhase]: nextList,
+      };
+    });
     stopDocCamera();
   };
 
@@ -599,6 +692,28 @@ export default function AssistantDashboard() {
       stopDocCamera();
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    fetchLabDocumentationFromDb(docShiftNumber).then((docs) => {
+      if (!docs || docs.length === 0) return;
+      setDocNotes((prev) => {
+        const next = { ...prev };
+        for (const d of docs) {
+          if (d.notes) next[d.phase] = d.notes;
+        }
+        return next;
+      });
+      setDocPhotos((prev) => {
+        const next = { ...prev };
+        for (const d of docs) {
+          if (Array.isArray(d.photos) && d.photos.length > 0) {
+            next[d.phase] = d.photos;
+          }
+        }
+        return next;
+      });
+    });
+  }, [docShiftNumber]);
 
   // Fungsi Sinkronisasi Nilai LMS
   const syncLiveGrades = async (targetClass?: string) => {
@@ -732,6 +847,7 @@ export default function AssistantDashboard() {
         localStorage.setItem("alpro_cheating_reports", JSON.stringify(updated));
       } catch (err) {}
     }
+    void upsertCheatingReportToDb(newReport);
     setIsReportModalOpen(false);
     setReportForm({
       nim: "",
@@ -753,6 +869,7 @@ export default function AssistantDashboard() {
         localStorage.setItem("alpro_cheating_reports", JSON.stringify(updated));
       } catch (err) {}
     }
+    void deleteCheatingReportFromDb(id);
   };
 
   const getShiftDetails = (shiftNum?: number) => {
@@ -793,6 +910,7 @@ export default function AssistantDashboard() {
         const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode, false))];
         if (copy[idx]) {
           copy[idx] = { ...copy[idx], [field]: val };
+          void upsertStudentGradeToDb({ modul: 1, classCode: selectedClassCode, ...copy[idx] }, sessionUser);
         }
         return { ...prev, [selectedClassCode]: copy };
       });
@@ -803,6 +921,7 @@ export default function AssistantDashboard() {
         const copy = [...(modMap[selectedClassCode] || getStudentsByClass(selectedClassCode, true))];
         if (copy[idx]) {
           copy[idx] = { ...copy[idx], [field]: val };
+          void upsertStudentGradeToDb({ modul: m, classCode: selectedClassCode, ...copy[idx] }, sessionUser);
         }
         modMap[selectedClassCode] = copy;
         return { ...prev, [m]: modMap };
@@ -821,6 +940,7 @@ export default function AssistantDashboard() {
         const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode, false))];
         if (copy[idx]) {
           copy[idx] = { ...copy[idx], [field]: val as any };
+          void upsertStudentGradeToDb({ modul: 1, classCode: selectedClassCode, ...copy[idx] }, sessionUser);
         }
         return { ...prev, [selectedClassCode]: copy };
       });
@@ -831,6 +951,7 @@ export default function AssistantDashboard() {
         const copy = [...(modMap[selectedClassCode] || getStudentsByClass(selectedClassCode, true))];
         if (copy[idx]) {
           copy[idx] = { ...copy[idx], [field]: val as any };
+          void upsertStudentGradeToDb({ modul: m, classCode: selectedClassCode, ...copy[idx] }, sessionUser);
         }
         modMap[selectedClassCode] = copy;
         return { ...prev, [m]: modMap };
@@ -952,6 +1073,7 @@ export default function AssistantDashboard() {
         localStorage.setItem("alpro_official_swaps", JSON.stringify(updated));
       } catch (err) {}
     }
+    void upsertShiftSwapToDb(newRecord);
     setSwapNote("");
     setHibahProofPreview(null);
     setHibahProofFileName("");
@@ -964,7 +1086,9 @@ export default function AssistantDashboard() {
     setSwaps((prev) => {
       const updated = prev.map((s) => {
         if (s.id === id) {
-          return { ...s, status: newStatus };
+          const nextSwap = { ...s, status: newStatus };
+          void upsertShiftSwapToDb(nextSwap);
+          return nextSwap;
         }
         return s;
       });
@@ -982,7 +1106,9 @@ export default function AssistantDashboard() {
       const updated = prev.map((s) => {
         if (s.id === id) {
           const nextStatus = s.status === "APPROVED" ? "PENDING" : "APPROVED";
-          return { ...s, status: nextStatus as any };
+          const nextSwap = { ...s, status: nextStatus as any };
+          void upsertShiftSwapToDb(nextSwap);
+          return nextSwap;
         }
         return s;
       });
@@ -1005,6 +1131,7 @@ export default function AssistantDashboard() {
       }
       return updated;
     });
+    void deleteShiftSwapFromDb(id);
   };
 
   return (
@@ -2405,6 +2532,15 @@ export default function AssistantDashboard() {
                     value={docNotes[docPhase]}
                     onChange={(e) =>
                       setDocNotes((prev) => ({ ...prev, [docPhase]: e.target.value }))
+                    }
+                    onBlur={(e) =>
+                      void upsertLabDocumentationToDb(
+                        docShiftNumber,
+                        docPhase,
+                        e.target.value,
+                        docPhotos[docPhase],
+                        sessionUser
+                      )
                     }
                     className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/30"
                     placeholder={`Tambahkan catatan untuk fase ${docPhase}...`}
