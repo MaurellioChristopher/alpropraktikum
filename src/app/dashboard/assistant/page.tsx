@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
 import { DashboardHeader } from "@/components/aureo/dashboard-header";
@@ -51,6 +51,7 @@ import {
   GraduationCap,
   ChevronDown,
   Camera,
+  SwitchCamera,
   Upload,
   CheckSquare,
   BarChart3,
@@ -438,30 +439,11 @@ export default function AssistantDashboard() {
   const [docShiftNumber, setDocShiftNumber] = useState<number>(4);
   const [docRoomNumber, setDocRoomNumber] = useState<string>("Ruang R1 Lantai 8 TULT");
   const [docZoomPhoto, setDocZoomPhoto] = useState<string | null>(null);
-
-  const [docChecklists, setDocChecklists] = useState({
-    sebelum: {
-      pc_ready: true,
-      lab_clean_start: true,
-      projector_screen_on: true,
-      air_conditioner_on: true,
-      whiteboard_ready: true,
-    },
-    sedang: {
-      student_attendance_verified: true,
-      active_group_mentoring: true,
-      lab_code_of_conduct: true,
-      lms_network_stable: true,
-      health_safety_clean: true,
-    },
-    sesudah: {
-      pc_shutdown_all: true,
-      peripherals_tidy: true,
-      trash_cleared: true,
-      projector_off: true,
-      ac_lights_off: false,
-    },
-  });
+  const [isDocCameraOpen, setIsDocCameraOpen] = useState<boolean>(false);
+  const [docCameraFacing, setDocCameraFacing] = useState<"environment" | "user">("environment");
+  const [docCameraError, setDocCameraError] = useState<string | null>(null);
+  const docVideoRef = useRef<HTMLVideoElement | null>(null);
+  const docStreamRef = useRef<MediaStream | null>(null);
 
   const [docNotes, setDocNotes] = useState({
     sebelum: "Laboratorium R1 telah siap, 45 unit workstation menyala normal.",
@@ -533,6 +515,90 @@ export default function AssistantDashboard() {
       [phase]: prev[phase].filter((p) => p.id !== photoId),
     }));
   };
+
+  const setDocVideoElement = (node: HTMLVideoElement | null) => {
+    docVideoRef.current = node;
+    if (node && docStreamRef.current) {
+      node.srcObject = docStreamRef.current;
+      node.play().catch(() => {});
+    }
+  };
+
+  const stopDocCamera = () => {
+    if (docStreamRef.current) {
+      docStreamRef.current.getTracks().forEach((t) => t.stop());
+      docStreamRef.current = null;
+    }
+    setIsDocCameraOpen(false);
+  };
+
+  const startDocCamera = async (targetFacing?: "environment" | "user") => {
+    setDocCameraError(null);
+    const mode = targetFacing || docCameraFacing;
+    try {
+      if (docStreamRef.current) {
+        docStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: mode,
+        },
+        audio: false,
+      });
+      docStreamRef.current = stream;
+      setIsDocCameraOpen(true);
+      if (docVideoRef.current) {
+        docVideoRef.current.srcObject = stream;
+        docVideoRef.current.play().catch(() => {});
+      }
+    } catch {
+      setDocCameraError("Kamera tidak dapat diakses. Pastikan izin kamera telah diizinkan di browser.");
+      setIsDocCameraOpen(false);
+    }
+  };
+
+  const captureDocPhoto = () => {
+    const video = docVideoRef.current;
+    if (!video || video.readyState < 2) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (docCameraFacing === "user") {
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    } else {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    const now = new Date();
+    const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
+    setDocPhotos((prev) => ({
+      ...prev,
+      [docPhase]: [
+        {
+          id: `cam-${Date.now()}`,
+          url: dataUrl,
+          time: timeStr,
+          note: `Dokumentasi ${docPhase} praktikum Shift ${docShiftNumber}`,
+        },
+        ...prev[docPhase],
+      ],
+    }));
+    stopDocCamera();
+  };
+
+  useEffect(() => {
+    if (activeTab !== "dokumentasi" && docStreamRef.current) {
+      stopDocCamera();
+    }
+  }, [activeTab]);
 
   // Fungsi Sinkronisasi Nilai LMS
   const syncLiveGrades = async (targetClass?: string) => {
@@ -2325,157 +2391,31 @@ export default function AssistantDashboard() {
               })}
             </div>
 
-            {/* Active Section Content (Checklist + Photo Camera Zone) */}
+            {/* Active Section Content (Catatan + Photo Camera Zone) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-1">
               
-              {/* Left Column: Checklist & Catatan (5 Cols) */}
+              {/* Left Column: Catatan Fase (5 Cols) */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-                    Checklist {docPhase === "sebelum" ? "Kesiapan Awal" : docPhase === "sedang" ? "Saat Praktikum" : "Penutupan Lab"}
-                  </h3>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
-                    Standar Operasional Lab
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  {docPhase === "sebelum" && [
-                    { key: "pc_ready", label: "45 Unit PC praktikan menyala & siap pakai" },
-                    { key: "lab_clean_start", label: "Kebersihan meja & lantai laboratorium bebas sampah" },
-                    { key: "projector_screen_on", label: "Proyektor utama & slide modul telah menyala" },
-                    { key: "air_conditioner_on", label: "AC ruangan laboratorium telah dinyalakan" },
-                    { key: "whiteboard_ready", label: "Papan tulis bersih & spidol whiteboard tersedia" },
-                  ].map((item) => {
-                    const isChecked = (docChecklists.sebelum as any)[item.key];
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() =>
-                          setDocChecklists((prev) => ({
-                            ...prev,
-                            sebelum: { ...prev.sebelum, [item.key]: !isChecked },
-                          }))
-                        }
-                        className={`w-full p-3 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${
-                          isChecked
-                            ? "bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/80 text-slate-900 dark:text-white"
-                            : "bg-slate-50 dark:bg-neutral-900/50 border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        <span className="text-xs font-medium">{item.label}</span>
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                            isChecked
-                              ? "bg-emerald-600 text-white"
-                              : "border border-slate-300 dark:border-neutral-700"
-                          }`}
-                        >
-                          {isChecked && <Check size={13} />}
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {docPhase === "sedang" && [
-                    { key: "student_attendance_verified", label: "Seluruh praktikan diverifikasi presensi resminya" },
-                    { key: "active_group_mentoring", label: "Asistensi aktif berjalan merata di tiap kelompok" },
-                    { key: "lab_code_of_conduct", label: "Tata tertib lab ditegakkan (ID card, pakaian, no snack)" },
-                    { key: "lms_network_stable", label: "Akses LMS CeLOE dan jaringan lab lancar tanpa kendala" },
-                    { key: "health_safety_clean", label: "Kondisi ruang praktikum tertib dan kondusif" },
-                  ].map((item) => {
-                    const isChecked = (docChecklists.sedang as any)[item.key];
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() =>
-                          setDocChecklists((prev) => ({
-                            ...prev,
-                            sedang: { ...prev.sedang, [item.key]: !isChecked },
-                          }))
-                        }
-                        className={`w-full p-3 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${
-                          isChecked
-                            ? "bg-purple-50/70 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800/80 text-slate-900 dark:text-white"
-                            : "bg-slate-50 dark:bg-neutral-900/50 border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        <span className="text-xs font-medium">{item.label}</span>
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                            isChecked
-                              ? "bg-purple-600 text-white"
-                              : "border border-slate-300 dark:border-neutral-700"
-                          }`}
-                        >
-                          {isChecked && <Check size={13} />}
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {docPhase === "sesudah" && [
-                    { key: "pc_shutdown_all", label: "Seluruh PC praktikan (1 s.d. 45) dimatikan (shutdown)" },
-                    { key: "peripherals_tidy", label: "Keyboard, mouse & headset tertata rapi di atas meja" },
-                    { key: "trash_cleared", label: "Meja & lantai laboratorium bersih bebas sampah sisa" },
-                    { key: "projector_off", label: "Proyektor utama & papan tulis telah dibersihkan" },
-                    { key: "ac_lights_off", label: "AC dan lampu ruangan dimatikan (jika shift terakhir)" },
-                  ].map((item) => {
-                    const isChecked = (docChecklists.sesudah as any)[item.key];
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() =>
-                          setDocChecklists((prev) => ({
-                            ...prev,
-                            sesudah: { ...prev.sesudah, [item.key]: !isChecked },
-                          }))
-                        }
-                        className={`w-full p-3 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${
-                          isChecked
-                            ? "bg-amber-50/70 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/80 text-slate-900 dark:text-white"
-                            : "bg-slate-50 dark:bg-neutral-900/50 border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        <span className="text-xs font-medium">{item.label}</span>
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                            isChecked
-                              ? "bg-amber-600 text-white"
-                              : "border border-slate-300 dark:border-neutral-700"
-                          }`}
-                        >
-                          {isChecked && <Check size={13} />}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Catatan Khusus Fase Ini */}
-                <div className="pt-2">
-                  <label className="text-[11px] font-mono uppercase tracking-wider text-slate-600 dark:text-neutral-400 font-bold block mb-1.5">
+                <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-neutral-900/50 border border-slate-200/80 dark:border-neutral-800 space-y-2.5">
+                  <label className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-neutral-300 font-bold block">
                     Catatan Fase {docPhase.toUpperCase()}:
                   </label>
                   <textarea
-                    rows={3}
+                    rows={5}
                     value={docNotes[docPhase]}
                     onChange={(e) =>
                       setDocNotes((prev) => ({ ...prev, [docPhase]: e.target.value }))
                     }
-                    className="w-full bg-slate-50/90 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                    className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/30"
                     placeholder={`Tambahkan catatan untuk fase ${docPhase}...`}
                   />
                 </div>
               </div>
 
-              {/* Right Column: Kamera HP & Galeri Foto (7 Cols) */}
+              {/* Right Column: Kamera & Galeri Foto (7 Cols) */}
               <div className="lg:col-span-7 space-y-4">
                 
-                {/* Action Bar: Kamera HP, Upload, & Draft */}
+                {/* Action Bar: Buka Kamera & Upload */}
                 <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -2484,7 +2424,7 @@ export default function AssistantDashboard() {
                         <span>Bukti Foto: {docPhase.toUpperCase()} PRAKTIKUM</span>
                       </h4>
                       <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-sans mt-0.5">
-                        Ambil langsung via kamera HP atau unggah dari galeri perangkat.
+                        Ambil langsung via kamera atau unggah dari galeri perangkat.
                       </p>
                     </div>
 
@@ -2493,25 +2433,17 @@ export default function AssistantDashboard() {
                     </span>
                   </div>
 
-                  {/* Buttons: Direct Phone Camera + Gallery + Draft */}
+                  {/* Buttons: Buka Kamera + Galeri / File */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* 1. TOMBOL BUKA KAMERA HP (capture="environment" langsung buka kamera belakang di smartphone) */}
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md hover:shadow-lg cursor-pointer transition-all active:scale-95">
+                    <button
+                      type="button"
+                      onClick={() => (isDocCameraOpen ? stopDocCamera() : startDocCamera())}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md hover:shadow-lg cursor-pointer transition-all active:scale-95"
+                    >
                       <Camera size={15} />
-                      <span>Buka Kamera HP</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) handleAddDocPhoto(file, docPhase);
-                        }}
-                      />
-                    </label>
+                      <span>{isDocCameraOpen ? "Tutup Kamera" : "Buka Kamera"}</span>
+                    </button>
 
-                    {/* 2. TOMBOL UNGGAH DARI GALERI / FILE */}
                     <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 border border-slate-200 dark:border-neutral-700 hover:bg-slate-50 dark:hover:bg-neutral-700 text-xs font-bold shadow-2xs cursor-pointer transition-all">
                       <Upload size={14} />
                       <span>Galeri / File</span>
@@ -2525,33 +2457,59 @@ export default function AssistantDashboard() {
                         }}
                       />
                     </label>
-
-                    {/* 3. DRAFT FOTO LAB CEPAT */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const now = new Date();
-                        const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
-                        setDocPhotos((prev) => ({
-                          ...prev,
-                          [docPhase]: [
-                            {
-                              id: `draft-${Date.now()}`,
-                              url: prev[docPhase].length % 2 === 0 ? "/images/asprak-draft-1.jpg" : "/images/asprak-draft-2.jpg",
-                              time: timeStr,
-                              note: `Foto kondisi ${docPhase} shift ${docShiftNumber}`,
-                            },
-                            ...prev[docPhase],
-                          ],
-                        }));
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 text-xs font-mono font-medium hover:bg-purple-200 transition-colors cursor-pointer"
-                      title="Gunakan draft foto lab instan"
-                    >
-                      <ImageIcon size={13} />
-                      <span>Draft Foto Lab</span>
-                    </button>
                   </div>
+
+                  {docCameraError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                      <AlertCircle size={14} className="shrink-0" />
+                      <span>{docCameraError}</span>
+                    </div>
+                  )}
+
+                  {isDocCameraOpen && (
+                    <div className="relative w-full h-72 sm:h-80 bg-black rounded-2xl overflow-hidden border border-purple-300/60 dark:border-purple-800 shadow-lg">
+                      <video
+                        ref={setDocVideoElement}
+                        autoPlay
+                        playsInline
+                        muted
+                        style={{
+                          transform: docCameraFacing === "user" ? "scaleX(-1)" : "none",
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-3 z-20">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = docCameraFacing === "environment" ? "user" : "environment";
+                            setDocCameraFacing(next);
+                            startDocCamera(next);
+                          }}
+                          className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
+                          title="Balik Kamera Depan / Belakang"
+                        >
+                          <SwitchCamera size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={captureDocPhoto}
+                          className="px-5 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xl flex items-center gap-2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+                        >
+                          <Camera size={16} />
+                          <span>Ambil Foto</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={stopDocCamera}
+                          className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
+                          title="Tutup Kamera"
+                        >
+                          <X size={17} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Grid Foto Bukti untuk Fase Ini */}
@@ -2562,7 +2520,7 @@ export default function AssistantDashboard() {
                       Belum ada foto bukti untuk fase {docPhase}
                     </p>
                     <p className="text-[11px] text-slate-400 font-sans max-w-xs mx-auto">
-                      Gunakan tombol <strong>Buka Kamera HP</strong> di atas untuk memotret kondisi laboratorium.
+                      Gunakan tombol <strong>Buka Kamera</strong> di atas untuk memotret kondisi laboratorium.
                     </p>
                   </div>
                 ) : (
