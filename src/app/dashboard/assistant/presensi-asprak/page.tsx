@@ -707,12 +707,12 @@ export default function PresensiAsprakPage() {
                     Formulir Presensi Shift
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-neutral-400 font-sans mt-0.5">
-                    Pilih nama asisten, tentukan shift jaga, dan lampirkan bukti foto lab.
+                    Tentukan shift jaga dan lampirkan bukti foto lab sesuai akun Anda.
                   </p>
                 </div>
 
                 <form onSubmit={handleSubmitAttendance} className="space-y-4">
-                  {/* 1. Dropdown Nama & Kode Asisten */}
+                  {/* 1. Identitas Asisten (Terkunci sesuai akun login) */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono font-medium text-slate-700 dark:text-neutral-300 uppercase tracking-wider flex items-center justify-between">
                       <span>1. Identitas Asisten</span>
@@ -722,24 +722,13 @@ export default function PresensiAsprakPage() {
                     </label>
 
                     <select
-                      value={selectedAssistantCode}
-                      onChange={(e) => {
-                        const code = e.target.value;
-                        setSelectedAssistantCode(code);
-                        const duty = getAssistantDutyStatus(code);
-                        if (duty.activeShiftDetails) {
-                          setSelectedShiftNumber(duty.activeShiftDetails.shift.shiftNumber);
-                        } else if (duty.nextUpcomingShift) {
-                          setSelectedShiftNumber(duty.nextUpcomingShift.shift.shiftNumber);
-                        }
-                      }}
-                      className="w-full bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 font-medium cursor-pointer transition-all"
+                      value={selectedAssistant.code}
+                      disabled
+                      className="w-full bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-900 dark:text-white font-medium cursor-not-allowed opacity-90"
                     >
-                      {ALPRO_ASSISTANTS.map((asst) => (
-                        <option key={asst.code} value={asst.code}>
-                          [{asst.code}] {asst.name} — {sanitizeRoleLabel(asst.position)}
-                        </option>
-                      ))}
+                      <option value={selectedAssistant.code}>
+                        [{selectedAssistant.code}] {selectedAssistant.name} — {sanitizeRoleLabel(selectedAssistant.position)}
+                      </option>
                     </select>
 
                     <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-neutral-400 pt-0.5 px-0.5">
