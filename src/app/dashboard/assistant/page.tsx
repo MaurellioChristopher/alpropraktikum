@@ -1622,11 +1622,11 @@ export default function AssistantDashboard() {
               <div className="lg:col-span-5 space-y-3">
                 <div className="flex items-center justify-between pb-1">
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                    Kontak dosen
+                    Kontak penting
                   </h3>
                   <button
                     type="button"
-                    onClick={() => alert("Daftar Kontak Dosen Pengampu Algoritma & Pemrograman S1 Sistem Informasi Telkom University")}
+                    onClick={() => alert("Daftar Kontak Penting EDM Laboratory & Praktikum Algoritma & Pemrograman Telkom University")}
                     className="text-xs font-mono font-semibold text-purple-700 dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <span>Lihat semua</span>
@@ -1638,7 +1638,7 @@ export default function AssistantDashboard() {
                     {
                       initial: "MRT",
                       name: "Murahartawaty, S.T., M.T., Ph.D.",
-                      classRange: "Pembina EDM Laboratory • Gedung Pasca Sarjana Lt. 3",
+                      classRange: "Pembina EDM Laboratory",
                       phone: "6281321275145",
                     },
                     {
@@ -1652,6 +1652,12 @@ export default function AssistantDashboard() {
                       name: "Dr. Oktariani Nurul Pratiwi, S.Kom., M.T.",
                       classRange: "Dosen EDM",
                       phone: "6282121935060",
+                    },
+                    {
+                      initial: "MAH",
+                      name: "Muhammad Azani Hasibuan, S.Kom., M.T.I",
+                      classRange: "Dosen EDM",
+                      phone: "",
                     },
                     {
                       initial: "ALM",
@@ -1680,16 +1686,25 @@ export default function AssistantDashboard() {
                         </div>
                       </div>
 
-                      {/* WhatsApp Circular Green Button matching Image 2 */}
-                      <a
-                        href={`https://wa.me/${d.phone}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-8 h-8 rounded-full bg-[#22C55E] hover:bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs transition-transform hover:scale-110 active:scale-95 cursor-pointer"
-                        title={`Hubungi WhatsApp ${d.name}`}
-                      >
-                        <Phone size={14} className="fill-white" />
-                      </a>
+                      {/* WhatsApp Circular Green Button (or muted state if no phone yet) */}
+                      {d.phone ? (
+                        <a
+                          href={`https://wa.me/${d.phone}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-full bg-[#22C55E] hover:bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                          title={`Hubungi WhatsApp ${d.name}`}
+                        >
+                          <Phone size={14} className="fill-white" />
+                        </a>
+                      ) : (
+                        <span
+                          className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-400 font-mono text-[10px] font-medium shrink-0"
+                          title="Nomor telepon belum tersedia"
+                        >
+                          Belum ada
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
