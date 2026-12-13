@@ -30,6 +30,7 @@ import {
   fetchStudentGradesFromDb,
   upsertStudentGradeToDb,
   fetchLabDocumentationFromDb,
+  fetchAllLabDocumentationFromDb,
   upsertLabDocumentationWithStatus,
   fetchShiftSwapsFromDb,
   upsertShiftSwapToDb,
@@ -578,6 +579,17 @@ export default function AssistantDashboard() {
   });
   const [docSyncStatus, setDocSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
   const [docSyncError, setDocSyncError] = useState<string | null>(null);
+  const [docSubTab, setDocSubTab] = useState<"formulir" | "rekap">("formulir");
+  const [allLabDocs, setAllLabDocs] = useState<
+    {
+      shift_number: number;
+      phase: "sebelum" | "sedang" | "sesudah";
+      notes: string;
+      photos: { id: string; url: string; time: string; note: string }[];
+      updated_by?: string;
+      updated_at?: string;
+    }[]
+  >([]);
 
   const saveDocPhaseToCloud = async (
     shiftNumber: number,
@@ -596,6 +608,9 @@ export default function AssistantDashboard() {
     if (res.ok) {
       setDocSyncStatus("synced");
       setDocSyncError(null);
+      void fetchAllLabDocumentationFromDb().then((all) => {
+        if (all) setAllLabDocs(all);
+      });
     } else {
       setDocSyncStatus("error");
       setDocSyncError(res.error || "Gagal menyimpan dokumentasi ke Supabase.");
@@ -729,8 +744,12 @@ export default function AssistantDashboard() {
   useEffect(() => {
     let cancelled = false;
     const syncLabDocFromCloud = async () => {
-      const docs = await fetchLabDocumentationFromDb(docShiftNumber);
+      const [docs, allDocs] = await Promise.all([
+        fetchLabDocumentationFromDb(docShiftNumber),
+        fetchAllLabDocumentationFromDb(),
+      ]);
       if (cancelled) return;
+      if (allDocs) setAllLabDocs(allDocs);
       if (!docs) {
         setDocSyncStatus("error");
         setDocSyncError("Tidak dapat terhubung ke Supabase. Cek status project Supabase.");
@@ -2473,52 +2492,40 @@ export default function AssistantDashboard() {
           );
         })()}
 
-        {/* 4. DOKUMENTASI RUANGAN TAB - 3 SECTION: SEBELUM, SEDANG, SESUDAH PRAKTIKUM */}
+        {/* 4. DOKUMENTASI RUANGAN TAB - FORMULIR & REKAP 15 SHIFT */}
         {activeTab === "dokumentasi" && (
-          <div className="bg-white dark:bg-[#0e071a] rounded-2xl p-5 sm:p-7 border border-slate-200/80 dark:border-purple-950/60 shadow-xs space-y-6 transition-colors">
+          <div className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200/80 shadow-xs space-y-6 transition-colors">
             
             {/* Header Dokumentasi */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-neutral-800 pb-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
                     Dokumentasi Standarisasi Ruang Lab
                   </h2>
-                  <span className="text-[10px] font-mono font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-900/60">
+                  <span className="text-[10px] font-mono font-bold bg-purple-100 text-purple-700 px-2.5 py-0.5 rounded-full border border-purple-200">
                     3 Fase Operasional
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-neutral-400 font-mono mt-1">
+                <p className="text-xs text-slate-500 font-mono mt-1">
                   Pencatatan kondisi fisik &amp; aktivitas lab R1 Lantai 8 TULT: Sebelum, Sedang, dan Sesudah praktikum.
                 </p>
               </div>
 
-              {/* Shift Selector & Lab Status */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-xs font-mono font-medium text-slate-700 dark:text-neutral-300">
-                  <MapPin size={13} className="text-purple-600 dark:text-purple-400" />
+              {/* Lab Location & Cloud Status */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-medium text-slate-700">
+                  <MapPin size={13} className="text-purple-600" />
                   <span>R1 Lt. 8 TULT</span>
                 </div>
 
-                <select
-                  value={docShiftNumber}
-                  onChange={(e) => setDocShiftNumber(Number(e.target.value))}
-                  className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-900/60 text-xs font-mono font-bold text-purple-700 dark:text-purple-300 cursor-pointer"
-                >
-                  {ALPRO_15_SHIFTS.map((s) => (
-                    <option key={s.shiftNumber} value={s.shiftNumber}>
-                      Shift {s.shiftNumber} ({s.className})
-                    </option>
-                  ))}
-                </select>
-
                 <span
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold border ${
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-semibold border ${
                     docSyncStatus === "error"
-                      ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300"
+                      ? "bg-amber-50 border-amber-200 text-amber-700"
                       : docSyncStatus === "syncing"
-                        ? "bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
-                        : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                        ? "bg-blue-50 border-blue-200 text-blue-700"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-700"
                   }`}
                 >
                   {docSyncStatus === "syncing"
@@ -2530,261 +2537,493 @@ export default function AssistantDashboard() {
               </div>
             </div>
 
+            {/* Sub-Tab Switcher: Formulir vs Rekap 15 Shift */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDocSubTab("formulir")}
+                  className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                    docSubTab === "formulir"
+                      ? "bg-white text-purple-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Formulir Dokumentasi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocSubTab("rekap")}
+                  className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                    docSubTab === "rekap"
+                      ? "bg-white text-purple-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Rekap Dokumentasi (15 Shift)
+                </button>
+              </div>
+
+              {docSubTab === "formulir" && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-500 font-semibold">
+                    Pilih Shift:
+                  </span>
+                  <select
+                    value={docShiftNumber}
+                    onChange={(e) => setDocShiftNumber(Number(e.target.value))}
+                    className="px-3.5 py-2 rounded-xl bg-purple-50 border border-purple-200 text-xs font-mono font-bold text-purple-800 cursor-pointer"
+                  >
+                    {ALPRO_15_SHIFTS.map((s) => (
+                      <option key={s.shiftNumber} value={s.shiftNumber}>
+                        Shift {s.shiftNumber} ({s.className}) — {s.day} {s.timeDisplay}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             {docSyncStatus === "error" && docSyncError && (
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
                 {docSyncError}
               </div>
             )}
 
-            {/* 3 Section Selector Tabs: Sebelum, Sedang, Sesudah */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                {
-                  id: "sebelum" as const,
-                  title: "1. SEBELUM PRAKTIKUM",
-                  subtitle: "Kesiapan Lab & 45 PC",
-                  badge: `${docPhotos.sebelum.length} Foto`,
-                  color: "emerald",
-                  icon: Sparkles,
-                },
-                {
-                  id: "sedang" as const,
-                  title: "2. SEDANG PRAKTIKUM",
-                  subtitle: "Asistensi & Modul",
-                  badge: `${docPhotos.sedang.length} Foto`,
-                  color: "purple",
-                  icon: Users,
-                },
-                {
-                  id: "sesudah" as const,
-                  title: "3. SESUDAH PRAKTIKUM",
-                  subtitle: "Penutupan & Audit Lab",
-                  badge: `${docPhotos.sesudah.length} Foto`,
-                  color: "amber",
-                  icon: CheckSquare,
-                },
-              ].map((phase) => {
-                const Icon = phase.icon;
-                const isActive = docPhase === phase.id;
-                return (
-                  <button
-                    key={phase.id}
-                    type="button"
-                    onClick={() => setDocPhase(phase.id)}
-                    className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer relative ${
-                      isActive
-                        ? "bg-purple-50/80 dark:bg-purple-950/50 border-purple-400 dark:border-purple-700 shadow-sm"
-                        : "bg-slate-50/60 dark:bg-neutral-900/40 border-slate-200/80 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                            isActive
-                              ? "bg-purple-600 text-white"
-                              : "bg-slate-200 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400"
-                          }`}
-                        >
-                          <Icon size={14} />
+            {docSubTab === "formulir" ? (
+              <div className="space-y-6">
+                {/* 3 Section Selector Tabs: Sebelum, Sedang, Sesudah */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    {
+                      id: "sebelum" as const,
+                      title: "1. SEBELUM PRAKTIKUM",
+                      subtitle: "Kesiapan Lab & 45 PC",
+                      badge: `${docPhotos.sebelum.length} Foto`,
+                      hasPhoto: docPhotos.sebelum.length > 0,
+                      icon: Sparkles,
+                    },
+                    {
+                      id: "sedang" as const,
+                      title: "2. SEDANG PRAKTIKUM",
+                      subtitle: "Asistensi & Modul",
+                      badge: `${docPhotos.sedang.length} Foto`,
+                      hasPhoto: docPhotos.sedang.length > 0,
+                      icon: Users,
+                    },
+                    {
+                      id: "sesudah" as const,
+                      title: "3. SESUDAH PRAKTIKUM",
+                      subtitle: "Penutupan & Audit Lab",
+                      badge: `${docPhotos.sesudah.length} Foto`,
+                      hasPhoto: docPhotos.sesudah.length > 0,
+                      icon: CheckSquare,
+                    },
+                  ].map((phase) => {
+                    const Icon = phase.icon;
+                    const isActive = docPhase === phase.id;
+                    return (
+                      <button
+                        key={phase.id}
+                        type="button"
+                        onClick={() => setDocPhase(phase.id)}
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer relative ${
+                          isActive
+                            ? "bg-purple-50/80 border-purple-400 shadow-sm"
+                            : "bg-slate-50/60 border-slate-200/80 hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <div
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                                isActive
+                                  ? "bg-purple-600 text-white"
+                                  : "bg-slate-200 text-slate-600"
+                              }`}
+                            >
+                              <Icon size={14} />
+                            </div>
+                            <span className="font-bold text-xs text-slate-900 font-mono">
+                              {phase.title}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                              phase.hasPhoto
+                                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                : "bg-white border-slate-200 text-slate-500"
+                            }`}
+                          >
+                            {phase.badge}
+                          </span>
                         </div>
-                        <span className="font-bold text-xs text-slate-900 dark:text-white font-mono">
-                          {phase.title}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-purple-700 dark:text-purple-300">
-                        {phase.badge}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-sans mt-2 pl-9">
-                      {phase.subtitle}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Active Section Content (Catatan + Photo Camera Zone) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-1">
-              
-              {/* Left Column: Catatan Fase (5 Cols) */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-neutral-900/50 border border-slate-200/80 dark:border-neutral-800 space-y-2.5">
-                  <label className="text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-neutral-300 font-bold block">
-                    Catatan Fase {docPhase.toUpperCase()}:
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={docNotes[docPhase]}
-                    onChange={(e) =>
-                      setDocNotes((prev) => ({ ...prev, [docPhase]: e.target.value }))
-                    }
-                    onBlur={(e) =>
-                      void saveDocPhaseToCloud(
-                        docShiftNumber,
-                        docPhase,
-                        e.target.value,
-                        docPhotos[docPhase]
-                      )
-                    }
-                    className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/30"
-                    placeholder={`Tambahkan catatan untuk fase ${docPhase}...`}
-                  />
+                        <p className="text-[11px] text-slate-500 font-sans mt-2 pl-9">
+                          {phase.subtitle}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
 
-              {/* Right Column: Kamera & Galeri Foto (7 Cols) */}
-              <div className="lg:col-span-7 space-y-4">
-                
-                {/* Action Bar: Buka Kamera & Upload */}
-                <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h4 className="text-xs font-bold font-mono text-purple-950 dark:text-purple-200 uppercase tracking-wide flex items-center gap-1.5">
-                        <Camera size={14} className="text-purple-600 dark:text-purple-400" />
-                        <span>Bukti Foto: {docPhase.toUpperCase()} PRAKTIKUM</span>
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-sans mt-0.5">
-                        Ambil langsung via kamera atau unggah dari galeri perangkat.
+                {/* Active Section Content (Catatan + Photo Camera Zone) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-1">
+                  {/* Left Column: Catatan Fase (5 Cols) */}
+                  <div className="lg:col-span-5 space-y-4">
+                    <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                      <label className="text-xs font-mono uppercase tracking-wider text-slate-700 font-bold block">
+                        Catatan Fase {docPhase.toUpperCase()} (Shift {docShiftNumber}):
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={docNotes[docPhase]}
+                        onChange={(e) =>
+                          setDocNotes((prev) => ({ ...prev, [docPhase]: e.target.value }))
+                        }
+                        onBlur={(e) =>
+                          void saveDocPhaseToCloud(
+                            docShiftNumber,
+                            docPhase,
+                            e.target.value,
+                            docPhotos[docPhase]
+                          )
+                        }
+                        className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                        placeholder={`Tambahkan catatan kondisi lab untuk fase ${docPhase}...`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void saveDocPhaseToCloud(
+                            docShiftNumber,
+                            docPhase,
+                            docNotes[docPhase],
+                            docPhotos[docPhase]
+                          )
+                        }
+                        className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <CheckCircle2 size={14} />
+                        <span>Simpan Catatan &amp; Dokumentasi</span>
+                      </button>
+                    </div>
+
+                    {/* Info SOP Lab Standar */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1">
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 font-mono text-[11px]">
+                        <ShieldCheck size={14} className="text-emerald-500" />
+                        <span>Standar Audit Dokumentasi Shift EDM</span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed">
+                        Setiap shift praktikum wajib melampirkan minimal 1 foto kesiapan awal, 1 foto asistensi aktif, dan 1 foto penutupan lab sebelum shift asisten berikutnya dimulai.
                       </p>
                     </div>
-
-                    <span className="text-[10px] font-mono text-purple-700 dark:text-purple-300 font-bold">
-                      {docPhotos[docPhase].length} Foto Tersimpan
-                    </span>
                   </div>
 
-                  {/* Buttons: Buka Kamera + Galeri / File */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => (isDocCameraOpen ? stopDocCamera() : startDocCamera())}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md hover:shadow-lg cursor-pointer transition-all active:scale-95"
-                    >
-                      <Camera size={15} />
-                      <span>{isDocCameraOpen ? "Tutup Kamera" : "Buka Kamera"}</span>
-                    </button>
-
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 border border-slate-200 dark:border-neutral-700 hover:bg-slate-50 dark:hover:bg-neutral-700 text-xs font-bold shadow-2xs cursor-pointer transition-all">
-                      <Upload size={14} />
-                      <span>Galeri / File</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) handleAddDocPhoto(file, docPhase);
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  {docCameraError && (
-                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
-                      <AlertCircle size={14} className="shrink-0" />
-                      <span>{docCameraError}</span>
-                    </div>
-                  )}
-
-                  {isDocCameraOpen && (
-                    <div className="relative w-full h-72 sm:h-80 bg-black rounded-2xl overflow-hidden border border-purple-300/60 dark:border-purple-800 shadow-lg">
-                      <video
-                        ref={setDocVideoElement}
-                        autoPlay
-                        playsInline
-                        muted
-                        style={{
-                          transform: docCameraFacing === "user" ? "scaleX(-1)" : "none",
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-3 z-20">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = docCameraFacing === "environment" ? "user" : "environment";
-                            setDocCameraFacing(next);
-                            startDocCamera(next);
-                          }}
-                          className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
-                          title="Balik Kamera Depan / Belakang"
-                        >
-                          <SwitchCamera size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={captureDocPhoto}
-                          className="px-5 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xl flex items-center gap-2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
-                        >
-                          <Camera size={16} />
-                          <span>Ambil Foto</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={stopDocCamera}
-                          className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
-                          title="Tutup Kamera"
-                        >
-                          <X size={17} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Grid Foto Bukti untuk Fase Ini */}
-                {docPhotos[docPhase].length === 0 ? (
-                  <div className="p-8 rounded-2xl border-2 border-dashed border-slate-200 dark:border-neutral-800 bg-slate-50/50 dark:bg-neutral-900/30 text-center space-y-2">
-                    <Camera size={28} className="text-slate-400 mx-auto" />
-                    <p className="text-xs font-bold text-slate-700 dark:text-neutral-300">
-                      Belum ada foto bukti untuk fase {docPhase}
-                    </p>
-                    <p className="text-[11px] text-slate-400 font-sans max-w-xs mx-auto">
-                      Gunakan tombol <strong>Buka Kamera</strong> di atas untuk memotret kondisi laboratorium.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {docPhotos[docPhase].map((photo) => (
-                      <div
-                        key={photo.id}
-                        className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-neutral-800 bg-slate-100 dark:bg-neutral-900 aspect-video shadow-xs"
-                      >
-                        <img
-                          src={photo.url}
-                          alt={photo.note}
-                          onClick={() => setDocZoomPhoto(photo.url)}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 cursor-pointer"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2 text-white flex items-center justify-between text-[10px] font-mono">
-                          <span className="truncate pr-1">{photo.time}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteDocPhoto(docPhase, photo.id)}
-                            className="p-1 rounded bg-rose-600/80 hover:bg-rose-600 text-white shrink-0 transition-colors cursor-pointer"
-                            title="Hapus foto ini"
-                          >
-                            <Trash2 size={11} />
-                          </button>
+                  {/* Right Column: Kamera & Galeri Foto (7 Cols) */}
+                  <div className="lg:col-span-7 space-y-4">
+                    {/* Action Bar: Buka Kamera & Upload */}
+                    <div className="p-4 rounded-2xl bg-purple-50/50 border border-purple-100 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-bold font-mono text-purple-950 uppercase tracking-wide flex items-center gap-1.5">
+                            <Camera size={14} className="text-purple-600" />
+                            <span>Bukti Foto: {docPhase.toUpperCase()} PRAKTIKUM</span>
+                          </h4>
+                          <p className="text-[11px] text-slate-500 font-sans mt-0.5">
+                            Ambil langsung via kamera atau unggah dari galeri perangkat.
+                          </p>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
 
-                {/* Info SOP Lab Standar */}
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-neutral-900/40 border border-slate-200/80 dark:border-neutral-800 text-xs text-slate-600 dark:text-neutral-400 space-y-1">
-                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 font-mono text-[11px]">
-                    <ShieldCheck size={14} className="text-emerald-500" />
-                    <span>Standar Audit Dokumentasi Shift EDM</span>
+                        <span className="text-[10px] font-mono text-purple-700 font-bold">
+                          {docPhotos[docPhase].length} Foto Tersimpan
+                        </span>
+                      </div>
+
+                      {/* Buttons: Buka Kamera + Galeri / File */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => (isDocCameraOpen ? stopDocCamera() : startDocCamera())}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md hover:shadow-lg cursor-pointer transition-all active:scale-95"
+                        >
+                          <Camera size={15} />
+                          <span>{isDocCameraOpen ? "Tutup Kamera" : "Buka Kamera"}</span>
+                        </button>
+
+                        <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs font-bold shadow-2xs cursor-pointer transition-all">
+                          <Upload size={14} />
+                          <span>Galeri / File</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleAddDocPhoto(file, docPhase);
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {docCameraError && (
+                        <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                          <AlertCircle size={14} className="shrink-0" />
+                          <span>{docCameraError}</span>
+                        </div>
+                      )}
+
+                      {isDocCameraOpen && (
+                        <div className="relative w-full h-72 sm:h-80 bg-black rounded-2xl overflow-hidden border border-purple-300/60 shadow-lg">
+                          <video
+                            ref={setDocVideoElement}
+                            autoPlay
+                            playsInline
+                            muted
+                            style={{
+                              transform: docCameraFacing === "user" ? "scaleX(-1)" : "none",
+                            }}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-3 z-20">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = docCameraFacing === "environment" ? "user" : "environment";
+                                setDocCameraFacing(next);
+                                startDocCamera(next);
+                              }}
+                              className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
+                              title="Balik Kamera Depan / Belakang"
+                            >
+                              <SwitchCamera size={17} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={captureDocPhoto}
+                              className="px-5 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xl flex items-center gap-2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+                            >
+                              <Camera size={16} />
+                              <span>Ambil Foto</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={stopDocCamera}
+                              className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center cursor-pointer border border-white/20 shadow-md"
+                              title="Tutup Kamera"
+                            >
+                              <X size={17} />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Grid Foto Bukti untuk Fase Ini */}
+                    {docPhotos[docPhase].length === 0 ? (
+                      <div className="p-8 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 text-center space-y-2">
+                        <Camera size={28} className="text-slate-400 mx-auto" />
+                        <p className="text-xs font-bold text-slate-700">
+                          Belum ada foto bukti untuk fase {docPhase}
+                        </p>
+                        <p className="text-[11px] text-slate-400 font-sans max-w-xs mx-auto">
+                          Gunakan tombol <strong>Buka Kamera</strong> di atas untuk memotret kondisi laboratorium.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {docPhotos[docPhase].map((photo) => (
+                          <div
+                            key={photo.id}
+                            className="group relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video shadow-xs"
+                          >
+                            <img
+                              src={photo.url}
+                              alt={photo.note}
+                              onClick={() => setDocZoomPhoto(photo.url)}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 cursor-pointer"
+                            />
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2 text-white flex items-center justify-between text-[10px] font-mono">
+                              <span className="truncate pr-1">{photo.time}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDocPhoto(docPhase, photo.id)}
+                                className="p-1 rounded bg-rose-600/80 hover:bg-rose-600 text-white shrink-0 transition-colors cursor-pointer"
+                                title="Hapus foto ini"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[11px] leading-relaxed">
-                    Setiap shift praktikum wajib melampirkan minimal 1 foto kesiapan awal, 1 foto asistensi aktif, dan 1 foto penutupan lab sebelum shift asisten berikutnya dimulai.
-                  </p>
                 </div>
               </div>
-            </div>
+            ) : (
+              /* REKAP DOKUMENTASI 15 SHIFT */
+              (() => {
+                const shiftSummaries = ALPRO_15_SHIFTS.map((shift) => {
+                  const rows = allLabDocs.filter((d) => d.shift_number === shift.shiftNumber);
+                  const seb = rows.find((r) => r.phase === "sebelum");
+                  const sed = rows.find((r) => r.phase === "sedang");
+                  const ses = rows.find((r) => r.phase === "sesudah");
+                  const sebCount = seb?.photos?.length || 0;
+                  const sedCount = sed?.photos?.length || 0;
+                  const sesCount = ses?.photos?.length || 0;
+                  const phasesDone =
+                    (sebCount > 0 ? 1 : 0) + (sedCount > 0 ? 1 : 0) + (sesCount > 0 ? 1 : 0);
+                  const latestRow = rows
+                    .filter((r) => r.updated_at)
+                    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+
+                  return {
+                    shift,
+                    sebCount,
+                    sedCount,
+                    sesCount,
+                    phasesDone,
+                    totalPhotos: sebCount + sedCount + sesCount,
+                    updatedBy: latestRow?.updated_by || "-",
+                  };
+                });
+
+                const completeCount = shiftSummaries.filter((s) => s.phasesDone === 3).length;
+                const partialCount = shiftSummaries.filter(
+                  (s) => s.phasesDone > 0 && s.phasesDone < 3
+                ).length;
+                const emptyCount = shiftSummaries.filter((s) => s.phasesDone === 0).length;
+
+                return (
+                  <div className="space-y-5">
+                    {/* KPI Summary Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                        <div className="text-[11px] font-mono font-bold text-emerald-700 uppercase">
+                          Lengkap (3/3 Fase)
+                        </div>
+                        <div className="text-2xl font-extrabold text-emerald-900">
+                          {completeCount} <span className="text-xs font-mono font-normal">Shift</span>
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1">
+                        <div className="text-[11px] font-mono font-bold text-amber-700 uppercase">
+                          Sebagian Terisi
+                        </div>
+                        <div className="text-2xl font-extrabold text-amber-900">
+                          {partialCount} <span className="text-xs font-mono font-normal">Shift</span>
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                        <div className="text-[11px] font-mono font-bold text-slate-600 uppercase">
+                          Belum Ada Foto
+                        </div>
+                        <div className="text-2xl font-extrabold text-slate-900">
+                          {emptyCount} <span className="text-xs font-mono font-normal">Shift</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Clean Recap Table */}
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-mono uppercase text-slate-600">
+                            <th className="py-3 px-4">Shift &amp; Kelas</th>
+                            <th className="py-3 px-3">Jadwal</th>
+                            <th className="py-3 px-3 text-center">1. Sebelum</th>
+                            <th className="py-3 px-3 text-center">2. Sedang</th>
+                            <th className="py-3 px-3 text-center">3. Sesudah</th>
+                            <th className="py-3 px-3 text-center">Status</th>
+                            <th className="py-3 px-3 text-center">Diisi Oleh</th>
+                            <th className="py-3 px-4 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-xs">
+                          {shiftSummaries.map((item) => (
+                            <tr key={item.shift.shiftNumber} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                Shift {item.shift.shiftNumber}{" "}
+                                <span className="font-mono text-purple-700">({item.shift.className})</span>
+                              </td>
+                              <td className="py-3 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                {item.shift.day}, {item.shift.timeDisplay}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    item.sebCount > 0
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-slate-100 text-slate-400"
+                                  }`}
+                                >
+                                  {item.sebCount} Foto
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    item.sedCount > 0
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-slate-100 text-slate-400"
+                                  }`}
+                                >
+                                  {item.sedCount} Foto
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    item.sesCount > 0
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-slate-100 text-slate-400"
+                                  }`}
+                                >
+                                  {item.sesCount} Foto
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center whitespace-nowrap">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                                    item.phasesDone === 3
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : item.phasesDone > 0
+                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                        : "bg-slate-100 text-slate-500 border-slate-200"
+                                  }`}
+                                >
+                                  {item.phasesDone === 3
+                                    ? "Lengkap (3/3)"
+                                    : item.phasesDone > 0
+                                      ? `Sebagian (${item.phasesDone}/3)`
+                                      : "Kosong (0/3)"}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-[11px] text-slate-600">
+                                {item.updatedBy}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDocShiftNumber(item.shift.shiftNumber);
+                                    setDocSubTab("formulir");
+                                  }}
+                                  className="px-3 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                                >
+                                  Buka / Edit
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()
+            )}
 
             {/* Modal Zoom Foto */}
             {docZoomPhoto && (

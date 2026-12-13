@@ -234,6 +234,28 @@ export async function fetchLabDocumentationFromDb(shiftNumber: number) {
   }
 }
 
+export async function fetchAllLabDocumentationFromDb() {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("lab_documentation")
+      .select("*")
+      .gte("shift_number", 1);
+    if (error || !data) return null;
+    return data as {
+      shift_number: number;
+      phase: "sebelum" | "sedang" | "sesudah";
+      notes: string;
+      photos: { id: string; url: string; time: string; note: string }[];
+      updated_by?: string;
+      updated_at?: string;
+    }[];
+  } catch {
+    return null;
+  }
+}
+
 export async function upsertLabDocumentationWithStatus(
   shiftNumber: number,
   phase: "sebelum" | "sedang" | "sesudah",
