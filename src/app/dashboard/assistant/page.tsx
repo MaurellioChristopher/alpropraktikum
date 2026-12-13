@@ -158,69 +158,14 @@ export interface OfficialSwapItem {
   status: "APPROVED" | "PENDING" | "REJECTED";
   note?: string;
   date?: string;
+  modul?: 1 | 2 | 3;
   swapType?: "SWAP" | "HIBAH";
   hibahCategory?: string;
   hibahProofUrl?: string;
   hibahProofName?: string;
 }
 
-export const INITIAL_OFFICIAL_SWAPS: OfficialSwapItem[] = [
-  {
-    id: 1,
-    requesterName: "Mochammad Jafar Arrazi",
-    requesterCode: "MJFA",
-    shiftSource: 6,
-    shiftTarget: 15,
-    replacementName: "Mayhesa Rachmadiharja",
-    replacementCode: "MAYR",
-    status: "APPROVED",
-    note: "Pertukaran resmi jadwal praktikum",
-    date: "31 Okt 2026",
-    swapType: "SWAP",
-  },
-  {
-    id: 2,
-    requesterName: "Laula Fatimatusshifa",
-    requesterCode: "LAUF",
-    shiftSource: 11,
-    shiftTarget: 0,
-    replacementName: "Dinar Fadlilatunnisa",
-    replacementCode: "DINF",
-    status: "APPROVED",
-    note: "Sakit demam & flu berat, istirahat dokter 2 hari sesuai surat keterangan klinik Telkom University",
-    date: "31 Okt 2026",
-    swapType: "HIBAH",
-    hibahCategory: "Sakit (Surat Keterangan Dokter)",
-    hibahProofUrl: "/images/asprak-draft-2.jpg",
-    hibahProofName: "Surat_Dokter_Klinik_LAUF.jpg",
-  },
-  {
-    id: 3,
-    requesterName: "I Putu Gede Aris Pramana Nugraha",
-    requesterCode: "IPGA",
-    shiftSource: 6,
-    shiftTarget: 4,
-    replacementName: "Arneta Alifiana",
-    replacementCode: "ARNA",
-    status: "APPROVED",
-    note: "Pertukaran resmi jadwal praktikum",
-    date: "31 Okt 2026",
-    swapType: "SWAP",
-  },
-  {
-    id: 4,
-    requesterName: "Syalfa Oktaviana Wijaya",
-    requesterCode: "SYOW",
-    shiftSource: 5,
-    shiftTarget: 12,
-    replacementName: "Azrian Muhammadin Hanif",
-    replacementCode: "AZMH",
-    status: "APPROVED",
-    note: "Pertukaran resmi jadwal praktikum",
-    date: "31 Okt 2026",
-    swapType: "SWAP",
-  },
-];
+export const INITIAL_OFFICIAL_SWAPS: OfficialSwapItem[] = [];
 
 export default function AssistantDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -338,7 +283,7 @@ export default function AssistantDashboard() {
         });
 
         fetchShiftSwapsFromDb().then((dbSwaps) => {
-          if (dbSwaps && dbSwaps.length > 0) {
+          if (dbSwaps) {
             setSwaps(dbSwaps);
             try {
               localStorage.setItem("alpro_official_swaps", JSON.stringify(dbSwaps));
@@ -542,9 +487,9 @@ export default function AssistantDashboard() {
   const docStreamRef = useRef<MediaStream | null>(null);
 
   const [docNotes, setDocNotes] = useState({
-    sebelum: "Laboratorium R1 telah siap, 45 unit workstation menyala normal.",
-    sedang: "Praktikum Modul 1 berjalan kondusif, praktikan aktif mengerjakan modul.",
-    sesudah: "Seluruh PC praktikan dimatikan, meja bersih rapi, mouse cadangan diganti di PC 14.",
+    sebelum: "",
+    sedang: "",
+    sesudah: "",
   });
 
   const [docPhotos, setDocPhotos] = useState<{
@@ -552,30 +497,9 @@ export default function AssistantDashboard() {
     sedang: { id: string; url: string; time: string; note: string }[];
     sesudah: { id: string; url: string; time: string; note: string }[];
   }>({
-    sebelum: [
-      {
-        id: "seb-1",
-        url: "/images/asprak-draft-1.jpg",
-        time: "07.15 WIB",
-        note: "Kesiapan PC & Lab R1 sebelum praktikum",
-      },
-    ],
-    sedang: [
-      {
-        id: "sed-1",
-        url: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&h=400&fit=crop",
-        time: "08.45 WIB",
-        note: "Asistensi modul pengerjaan praktikan",
-      },
-    ],
-    sesudah: [
-      {
-        id: "ses-1",
-        url: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=600&h=400&fit=crop",
-        time: "09.35 WIB",
-        note: "Lab rapi dan PC mati setelah praktikum",
-      },
-    ],
+    sebelum: [],
+    sedang: [],
+    sesudah: [],
   });
   const [docSyncStatus, setDocSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
   const [docSyncError, setDocSyncError] = useState<string | null>(null);
@@ -824,6 +748,9 @@ export default function AssistantDashboard() {
   // State Pertukaran Jadwal & Hibah (Official EDM Shift Swap & Hibah Engine)
   const [swaps, setSwaps] = useState<OfficialSwapItem[]>(INITIAL_OFFICIAL_SWAPS);
   const [swapType, setSwapType] = useState<"SWAP" | "HIBAH">("SWAP");
+  const [swapModul, setSwapModul] = useState<1 | 2 | 3>(1);
+  const [swapFilterModul, setSwapFilterModul] = useState<"ALL" | 1 | 2 | 3>("ALL");
+  const [swapFilterStatus, setSwapFilterStatus] = useState<"ALL" | "APPROVED" | "PENDING" | "REJECTED">("ALL");
   const [requesterCode, setRequesterCode] = useState("MJFA");
   const [shiftSourceNum, setShiftSourceNum] = useState<number>(6);
   const [shiftTargetNum, setShiftTargetNum] = useState<number>(15);
@@ -1126,9 +1053,10 @@ export default function AssistantDashboard() {
       shiftTarget: isHibah ? 0 : Number(shiftTargetNum),
       replacementName: repObj ? repObj.name : replacementCode,
       replacementCode: repObj ? repObj.code : replacementCode,
-      status: "APPROVED",
+      status: isComplianceAndIntegrity(sessionUser) ? "APPROVED" : "PENDING",
       note: swapNote.trim() || (isHibah ? `Hibah resmi jadwal praktikum (${hibahCategory})` : "Pertukaran resmi jadwal praktikum"),
       date: new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }),
+      modul: swapModul,
       swapType: isHibah ? "HIBAH" : "SWAP",
       hibahCategory: isHibah ? hibahCategory : undefined,
       hibahProofUrl: isHibah ? (hibahProofPreview || "/images/asprak-draft-2.jpg") : undefined,
@@ -3372,6 +3300,34 @@ export default function AssistantDashboard() {
               </div>
 
               <form onSubmit={handleAddSwap} className="space-y-4">
+                {/* Pilih Modul Praktikum (Modul 1, 2, 3) */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80">
+                  <div>
+                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-purple-900">
+                      Modul Praktikum
+                    </div>
+                    <div className="text-[10px] font-mono text-purple-700">
+                      Pilih modul pelaksanaan untuk pengajuan tukar atau hibah shift ini (Modul 1 – 3).
+                    </div>
+                  </div>
+                  <div className="inline-flex gap-1.5 bg-white p-1 rounded-xl border border-purple-200">
+                    {([1, 2, 3] as const).map((m) => (
+                      <button
+                        key={`swap-modul-${m}`}
+                        type="button"
+                        onClick={() => setSwapModul(m)}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                          swapModul === m
+                            ? "bg-purple-700 text-white shadow-xs"
+                            : "text-slate-600 hover:bg-purple-50"
+                        }`}
+                      >
+                        Modul {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* JIKA MEMILIH PINDAH SHIFT: ALUR SEPERTI BIASA */}
                 {swapType === "SWAP" && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-in fade-in duration-200">
@@ -3698,82 +3654,204 @@ export default function AssistantDashboard() {
                 </div>
               </div>
 
-              {/* Table Container with Horizontal Scroll */}
-              <div className="overflow-x-auto rounded-xl border border-slate-300 dark:border-neutral-700">
-                <table className="w-full border-collapse text-left text-xs font-mono">
-                  {/* Top Header Group */}
-                  <thead>
-                    <tr>
-                      <th
-                        colSpan={4}
-                        className="bg-[#99c0ec] text-[#0f2e59] dark:bg-sky-950 dark:text-sky-200 border-b border-r border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
-                      >
-                        Asprak yang Mengajukan / Pemberi Hibah
-                      </th>
-                      <th
-                        colSpan={2}
-                        className="bg-[#c2dfb8] text-[#1a4413] dark:bg-emerald-950 dark:text-emerald-200 border-b border-r border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
-                      >
-                        Asprak Pengganti / Penerima Hibah
-                      </th>
-                      <th
-                        colSpan={isComplianceAndIntegrity(sessionUser) ? 5 : 1}
-                        className="bg-slate-200 text-slate-800 dark:bg-neutral-800 dark:text-neutral-200 border-b border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
-                      >
-                        Status &amp; Validasi
-                      </th>
-                    </tr>
+              {(() => {
+                const filteredSwaps = swaps.filter((s) => {
+                  const rowModul = s.modul === 2 || s.modul === 3 ? s.modul : 1;
+                  const matchModul = swapFilterModul === "ALL" || rowModul === swapFilterModul;
+                  const matchStatus = swapFilterStatus === "ALL" || s.status === swapFilterStatus;
+                  return matchModul && matchStatus;
+                });
+                const totalSwapCount = filteredSwaps.filter((s) => s.swapType !== "HIBAH").length;
+                const totalHibahCount = filteredSwaps.filter((s) => s.swapType === "HIBAH").length;
+                const approvedCount = filteredSwaps.filter((s) => s.status === "APPROVED").length;
+                const pendingCount = filteredSwaps.filter((s) => s.status === "PENDING").length;
+                const rejectedCount = filteredSwaps.filter((s) => s.status === "REJECTED").length;
+                const countByModul = (m: 1 | 2 | 3) =>
+                  swaps.filter((s) => (s.modul === 2 || s.modul === 3 ? s.modul : 1) === m).length;
 
-                    {/* Sub Header */}
-                    <tr className="border-b border-slate-300 dark:border-neutral-700">
-                      {/* Under Asprak yang Mengajukan */}
-                      <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs whitespace-nowrap min-w-[200px]">
-                        Nama Lengkap &amp; Catatan
-                      </th>
-                      <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[110px]">
-                        Kode &amp; Tipe
-                      </th>
-                      <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[140px]">
-                        Shift Asal
-                      </th>
-                      <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[150px]">
-                        Shift Tujuan / Status
-                      </th>
+                return (
+                  <>
+                    {/* Rekap Ringkas Pertukaran & Hibah Shift */}
+                    <div className="space-y-3 pb-2">
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
+                          <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
+                            Total Pengajuan
+                          </div>
+                          <div className="text-xl font-extrabold text-slate-900">
+                            {filteredSwaps.length}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">
+                            {totalSwapCount} Tukar • {totalHibahCount} Hibah
+                          </div>
+                        </div>
 
-                      {/* Under Asprak Pengganti */}
-                      <th className="bg-[#fdecae] text-[#5c3e03] dark:bg-amber-950/70 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs whitespace-nowrap min-w-[180px]">
-                        Nama Lengkap
-                      </th>
-                      <th className="bg-[#fdecae] text-[#5c3e03] dark:bg-amber-950/70 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[100px]">
-                        Kode Asprak
-                      </th>
+                        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-0.5">
+                          <div className="text-[10px] font-mono font-bold uppercase text-emerald-700">
+                            Disetujui (ACC)
+                          </div>
+                          <div className="text-xl font-extrabold text-emerald-900">
+                            {approvedCount}
+                          </div>
+                          <div className="text-[10px] font-mono text-emerald-700">
+                            Resmi berlaku
+                          </div>
+                        </div>
 
-                      {/* Under Status & Validasi: Status tetap ditampilkan + 3 Kolom (ACC, ON HOLD, REJECT) + Hapus khusus Komdis */}
-                      <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[130px]">
-                        Status
-                      </th>
-                      {isComplianceAndIntegrity(sessionUser) && (
-                        <>
-                          <th className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[70px]">
-                            ACC
-                          </th>
-                          <th className="bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[85px]">
-                            ON HOLD
-                          </th>
-                          <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
-                            REJECT
-                          </th>
-                          <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
-                            Hapus
-                          </th>
-                        </>
-                      )}
-                    </tr>
-                  </thead>
+                        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-0.5">
+                          <div className="text-[10px] font-mono font-bold uppercase text-amber-700">
+                            Menunggu (On Hold)
+                          </div>
+                          <div className="text-xl font-extrabold text-amber-900">
+                            {pendingCount}
+                          </div>
+                          <div className="text-[10px] font-mono text-amber-700">
+                            Menunggu validasi Komdis
+                          </div>
+                        </div>
 
-                  {/* Rows */}
-                  <tbody className="divide-y divide-slate-200 dark:divide-neutral-800 bg-white dark:bg-[#0c0516]">
-                    {swaps.map((row) => {
+                        <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-0.5">
+                          <div className="text-[10px] font-mono font-bold uppercase text-rose-700">
+                            Ditolak (Reject)
+                          </div>
+                          <div className="text-xl font-extrabold text-rose-900">
+                            {rejectedCount}
+                          </div>
+                          <div className="text-[10px] font-mono text-rose-700">
+                            Tidak disetujui
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Filter Modul (1-3) + Status */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSwapFilterModul("ALL")}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-all cursor-pointer ${
+                              swapFilterModul === "ALL"
+                                ? "bg-purple-700 text-white border-purple-700"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                            }`}
+                          >
+                            Semua Modul ({swaps.length})
+                          </button>
+                          {([1, 2, 3] as const).map((m) => (
+                            <button
+                              key={`filter-mod-${m}`}
+                              type="button"
+                              onClick={() => setSwapFilterModul(m)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-all cursor-pointer ${
+                                swapFilterModul === m
+                                  ? "bg-purple-700 text-white border-purple-700"
+                                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                              }`}
+                            >
+                              Modul {m} ({countByModul(m)})
+                            </button>
+                          ))}
+                        </div>
+
+                        <select
+                          value={swapFilterStatus}
+                          onChange={(e) => setSwapFilterStatus(e.target.value as any)}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-semibold text-slate-700 cursor-pointer"
+                        >
+                          <option value="ALL">Semua Status</option>
+                          <option value="APPROVED">Disetujui (ACC)</option>
+                          <option value="PENDING">Menunggu (On Hold)</option>
+                          <option value="REJECTED">Ditolak (Reject)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Table Container with Horizontal Scroll */}
+                    <div className="overflow-x-auto rounded-xl border border-slate-300 dark:border-neutral-700">
+                      <table className="w-full border-collapse text-left text-xs font-mono">
+                        {/* Top Header Group */}
+                        <thead>
+                          <tr>
+                            <th
+                              colSpan={4}
+                              className="bg-[#99c0ec] text-[#0f2e59] dark:bg-sky-950 dark:text-sky-200 border-b border-r border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
+                            >
+                              Asprak yang Mengajukan / Pemberi Hibah
+                            </th>
+                            <th
+                              colSpan={2}
+                              className="bg-[#c2dfb8] text-[#1a4413] dark:bg-emerald-950 dark:text-emerald-200 border-b border-r border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
+                            >
+                              Asprak Pengganti / Penerima Hibah
+                            </th>
+                            <th
+                              colSpan={isComplianceAndIntegrity(sessionUser) ? 5 : 1}
+                              className="bg-slate-200 text-slate-800 dark:bg-neutral-800 dark:text-neutral-200 border-b border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
+                            >
+                              Status &amp; Validasi
+                            </th>
+                          </tr>
+
+                          {/* Sub Header */}
+                          <tr className="border-b border-slate-300 dark:border-neutral-700">
+                            {/* Under Asprak yang Mengajukan */}
+                            <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs whitespace-nowrap min-w-[200px]">
+                              Nama Lengkap &amp; Catatan
+                            </th>
+                            <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[110px]">
+                              Kode, Modul &amp; Tipe
+                            </th>
+                            <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[140px]">
+                              Shift Asal
+                            </th>
+                            <th className="bg-[#cfc8ea] text-[#2c134a] dark:bg-purple-950/70 dark:text-purple-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[150px]">
+                              Shift Tujuan / Status
+                            </th>
+
+                            {/* Under Asprak Pengganti */}
+                            <th className="bg-[#fdecae] text-[#5c3e03] dark:bg-amber-950/70 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs whitespace-nowrap min-w-[180px]">
+                              Nama Lengkap
+                            </th>
+                            <th className="bg-[#fdecae] text-[#5c3e03] dark:bg-amber-950/70 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[100px]">
+                              Kode Asprak
+                            </th>
+
+                            {/* Under Status & Validasi */}
+                            <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[130px]">
+                              Status
+                            </th>
+                            {isComplianceAndIntegrity(sessionUser) && (
+                              <>
+                                <th className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[70px]">
+                                  ACC
+                                </th>
+                                <th className="bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[85px]">
+                                  ON HOLD
+                                </th>
+                                <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
+                                  REJECT
+                                </th>
+                                <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
+                                  Hapus
+                                </th>
+                              </>
+                            )}
+                          </tr>
+                        </thead>
+
+                        {/* Rows */}
+                        <tbody className="divide-y divide-slate-200 dark:divide-neutral-800 bg-white dark:bg-[#0c0516]">
+                          {filteredSwaps.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={isComplianceAndIntegrity(sessionUser) ? 11 : 7}
+                                className="py-8 text-center text-xs font-mono text-slate-400"
+                              >
+                                Belum ada pengajuan pertukaran atau hibah shift pada filter ini.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredSwaps.map((row) => {
                       const isHibahRow = row.swapType === "HIBAH";
                       const srcInfo = getShiftDetails(row.shiftSource);
                       const tgtInfo = getShiftDetails(row.shiftTarget);
@@ -3815,6 +3893,9 @@ export default function AssistantDashboard() {
                             <div className="inline-flex flex-col items-center gap-1">
                               <span className="inline-block px-2.5 py-0.5 rounded font-mono font-bold text-xs bg-purple-100/70 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                                 {row.requesterCode}
+                              </span>
+                              <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                MODUL {row.modul === 2 || row.modul === 3 ? row.modul : 1}
                               </span>
                               {isHibahRow ? (
                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-mono font-black bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 shadow-2xs">
@@ -3971,12 +4052,16 @@ export default function AssistantDashboard() {
                               </td>
                             </>
                           )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
             </div>
 
             {/* MODAL POPUP PREVIEW BUKTI HIBAH SHIFT */}

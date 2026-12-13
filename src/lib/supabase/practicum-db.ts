@@ -299,6 +299,16 @@ export async function upsertLabDocumentationToDb(
   return res.ok;
 }
 
+function parseSwapModul(row: { modul?: number | null; date_label?: string | null }): 1 | 2 | 3 {
+  if (row.modul === 1 || row.modul === 2 || row.modul === 3) return row.modul;
+  const match = String(row.date_label || "").match(/Modul\s*([123])/i);
+  if (match) {
+    const n = Number(match[1]);
+    if (n === 1 || n === 2 || n === 3) return n;
+  }
+  return 1;
+}
+
 export async function fetchShiftSwapsFromDb() {
   if (!isSupabaseConfigured()) return null;
   try {
@@ -318,7 +328,8 @@ export async function fetchShiftSwapsFromDb() {
       replacementCode: row.replacement_code,
       status: row.status as "APPROVED" | "PENDING" | "REJECTED",
       note: row.notes || "",
-      date: row.date_label || "",
+      date: String(row.date_label || "").replace(/\s*•\s*Modul\s*[123]/i, "").trim(),
+      modul: parseSwapModul(row),
       swapType: (row.swap_type || "SWAP") as "SWAP" | "HIBAH",
       hibahCategory: row.hibah_category || undefined,
       hibahProofUrl: row.hibah_proof_url || undefined,
@@ -340,6 +351,7 @@ export async function upsertShiftSwapToDb(swap: {
   status: "APPROVED" | "PENDING" | "REJECTED";
   note?: string;
   date?: string;
+  modul?: 1 | 2 | 3;
   swapType?: "SWAP" | "HIBAH";
   hibahCategory?: string;
   hibahProofUrl?: string;
@@ -348,6 +360,9 @@ export async function upsertShiftSwapToDb(swap: {
   if (!isSupabaseConfigured()) return false;
   try {
     const supabase = createClient();
+    const cleanDate = String(swap.date || "").replace(/\s*•\s*Modul\s*[123]/i, "").trim();
+    const modulNum = swap.modul === 2 || swap.modul === 3 ? swap.modul : 1;
+    const dateWithModul = cleanDate ? `${cleanDate} • Modul ${modulNum}` : `Modul ${modulNum}`;
     const { error } = await supabase.from("shift_swaps").upsert(
       {
         id: String(swap.id),
@@ -359,7 +374,7 @@ export async function upsertShiftSwapToDb(swap: {
         replacement_code: swap.replacementCode,
         status: swap.status,
         notes: swap.note || "",
-        date_label: swap.date || "",
+        date_label: dateWithModul,
         swap_type: swap.swapType || "SWAP",
         hibah_category: swap.hibahCategory || "",
         hibah_proof_url: swap.hibahProofUrl || "",

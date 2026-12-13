@@ -103,143 +103,7 @@ const DRAFT_LAB_PHOTOS = [
   },
 ];
 
-const INITIAL_ATTENDANCE_LOGS: AttendanceRecord[] = [
-  {
-    id: "att-1",
-    assistantCode: "MACY",
-    assistantName: "Maurellio Christopher Yonathan",
-    assistantRole: "Koor CnI",
-    division: "Compliance & Integrity",
-    shiftNumber: 14,
-    className: "SI-50-07",
-    shiftTime: "Sabtu 10.30 - 14.30",
-    timestamp: "31 Okt 2026, 10:20:15 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Pengawasan briefing tata tertib praktikan dan validasi kehadiran shift.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-2",
-    assistantCode: "DEVO",
-    assistantName: "Devin Octavian",
-    assistantRole: "Koordinator",
-    division: "Koordinator",
-    shiftNumber: 2,
-    className: "SI-50-02",
-    shiftTime: "Senin 10.30 - 14.30",
-    timestamp: "31 Okt 2026, 10:25:12 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Standby pembukaan shift 2 dan pengawasan briefing modul.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-3",
-    assistantCode: "GRGS",
-    assistantName: "Gracia Gebriella Sianturi",
-    assistantRole: "Sekretaris 1",
-    division: "Sekretaris & Bendahara",
-    shiftNumber: 2,
-    className: "SI-50-02",
-    shiftTime: "Senin 10.30 - 14.30",
-    timestamp: "31 Okt 2026, 10:28:44 WIB",
-    photoUrl: "/images/asprak-draft-1.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Rekap absensi kehadiran mahasiswa SI-50-02.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-4",
-    assistantCode: "SYOW",
-    assistantName: "Siti Yona Oktaviani Waluya",
-    assistantRole: "Bendahara",
-    division: "Sekretaris & Bendahara",
-    shiftNumber: 4,
-    className: "SI-50-04",
-    shiftTime: "Selasa 06.30 - 10.30",
-    timestamp: "31 Okt 2026, 08:22:10 WIB",
-    photoUrl: "/images/asprak-draft-1.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Monitoring logistik praktikum dan inventaris PC 1-45.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-5",
-    assistantCode: "ADDH",
-    assistantName: "Adly Dwi Hendrawan",
-    assistantRole: "Subkoor CnI",
-    division: "Compliance & Integrity",
-    shiftNumber: 4,
-    className: "SI-50-04",
-    shiftTime: "Selasa 06.30 - 10.30",
-    timestamp: "31 Okt 2026, 08:27:03 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Pemeriksaan atribut seragam dan kartu praktikan.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-6",
-    assistantCode: "TICS",
-    assistantName: "Thoriq Ibadurrahman Ciptasanjaya",
-    assistantRole: "Staff CnI",
-    division: "Compliance & Integrity",
-    shiftNumber: 6,
-    className: "SI-50-06",
-    shiftTime: "Selasa 14.30 - 18.30",
-    timestamp: "31 Okt 2026, 10:41:20 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Terlambat",
-    notes: "Terlambat 11 menit karena kendala lift TULT. Sudah konfirmasi ke Koordinator.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-7",
-    assistantCode: "MUDI",
-    assistantName: "Muhammad Daffa Izzati",
-    assistantRole: "Koor Module Development",
-    division: "Module Development",
-    shiftNumber: 8,
-    className: "SI-50-08",
-    shiftTime: "Rabu 13.30 - 17.30",
-    timestamp: "31 Okt 2026, 06:24:50 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Pengawalan guided problem set algoritma percabangan.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-8",
-    assistantCode: "GWAN",
-    assistantName: "Gwyneth Angela",
-    assistantRole: "Koor Creative & Multimedia",
-    division: "Creative & Multimedia",
-    shiftNumber: 10,
-    className: "SI-50-10",
-    shiftTime: "Kamis 14.30 - 18.30",
-    timestamp: "31 Okt 2026, 10:22:31 WIB",
-    photoUrl: "/images/asprak-draft-1.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Dokumentasi visual jalannya praktikum modul algoritma.",
-    verifiedBySystem: true,
-  },
-  {
-    id: "att-9",
-    assistantCode: "DAFI",
-    assistantName: "Muhammad Daffa Izzuddin",
-    assistantRole: "Koor Tech & Systems",
-    division: "Tech & Systems",
-    shiftNumber: 12,
-    className: "SI-50-12",
-    shiftTime: "Jumat 14.30 - 18.30",
-    timestamp: "31 Okt 2026, 13:20:45 WIB",
-    photoUrl: "/images/asprak-draft-2.jpg",
-    status: "Hadir Tepat Waktu",
-    notes: "Maintenance server LMS Moodle dan pengecekan jaringan lab.",
-    verifiedBySystem: true,
-  },
-];
+const INITIAL_ATTENDANCE_LOGS: AttendanceRecord[] = [];
 
 export default function PresensiAsprakPage() {
   const [activeMainTab, setActiveMainTab] = useState<"formulir" | "rekap">("formulir");
@@ -326,10 +190,9 @@ export default function PresensiAsprakPage() {
       // Sinkronkan dengan database Supabase (termasuk Realtime & window focus)
       const syncFromCloud = async () => {
         const dbLogs = await fetchAsprakAttendanceFromDb();
-        if (dbLogs) {
-          setCloudSyncStatus("synced");
-          setCloudSyncError(null);
-          if (dbLogs.length > 0) {
+          if (dbLogs) {
+            setCloudSyncStatus("synced");
+            setCloudSyncError(null);
             const cleanedDb = dbLogs.map((rec: any) => ({
               ...rec,
               assistantRole: sanitizeRoleLabel(rec.assistantRole),
@@ -338,8 +201,7 @@ export default function PresensiAsprakPage() {
             try {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedDb));
             } catch {}
-          }
-        } else {
+          } else {
           setCloudSyncStatus("error");
           setCloudSyncError("Tidak dapat terhubung ke Supabase. Data sementara hanya tersimpan di browser ini.");
         }
