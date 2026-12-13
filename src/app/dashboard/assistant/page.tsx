@@ -1281,9 +1281,6 @@ export default function AssistantDashboard() {
         {(activeTab === "dashboard" || activeTab === "beranda") && (
           <div className="space-y-6">
 
-            {/* PAPAN PENGUMUMAN RESMI (BROADCAST BPH / KOOR / KOMDIS) */}
-            <BroadcastBanner canBroadcast={isUserAdmin} />
-
             {/* HERO GREETING BANNER WITH OFFICIAL EDM 3 MASCOTS */}
             <div className="relative rounded-[2.5rem] border border-purple-200/80 dark:border-purple-900/40 p-5 sm:p-7 lg:p-8 shadow-sm overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-5 min-h-[240px] transition-all">
               
@@ -1416,6 +1413,9 @@ export default function AssistantDashboard() {
                 </div>
               </div>
             </div>
+
+            {/* PAPAN PENGUMUMAN RESMI (BROADCAST BPH / KOOR / KOMDIS) */}
+            <BroadcastBanner canBroadcast={isUserAdmin} />
 
             {/* AKSES CEPAT (4 Illustrated Bento Cards with Real Metrics) */}
             <div className="space-y-3.5">
