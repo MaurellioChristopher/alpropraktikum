@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
 import { DashboardHeader } from "@/components/aureo/dashboard-header";
+import { BroadcastBanner } from "@/components/aureo/broadcast-banner";
 import { SI50_CLASSES, SIClass } from "@/lib/si-classes";
 import { MOODLE_STUDENTS_BY_CLASS, LMS_ALPRO_METADATA } from "@/data/moodle-alpro-students";
 import {
@@ -1279,6 +1280,9 @@ export default function AssistantDashboard() {
         {/* 1. BERANDA / DASHBOARD TAB */}
         {(activeTab === "dashboard" || activeTab === "beranda") && (
           <div className="space-y-6">
+
+            {/* PAPAN PENGUMUMAN RESMI (BROADCAST BPH / KOOR / KOMDIS) */}
+            <BroadcastBanner canBroadcast={isUserAdmin} />
 
             {/* HERO GREETING BANNER WITH OFFICIAL EDM 3 MASCOTS */}
             <div className="relative rounded-[2.5rem] border border-purple-200/80 dark:border-purple-900/40 p-5 sm:p-7 lg:p-8 shadow-sm overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-5 min-h-[240px] transition-all">

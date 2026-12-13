@@ -212,3 +212,25 @@ DROP POLICY IF EXISTS "Allow all update cheating_reports" ON public.cheating_rep
 CREATE POLICY "Allow all update cheating_reports" ON public.cheating_reports FOR UPDATE USING (true);
 DROP POLICY IF EXISTS "Allow all delete cheating_reports" ON public.cheating_reports;
 CREATE POLICY "Allow all delete cheating_reports" ON public.cheating_reports FOR DELETE USING (true);
+
+-- 7. TABEL PAPAN PENGUMUMAN RESMI (announcements)
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'INFO' CHECK (category IN ('INFO', 'DEADLINE', 'PENTING')),
+  author_code TEXT NOT NULL,
+  author_role TEXT DEFAULT '',
+  time_label TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow all read announcements" ON public.announcements;
+CREATE POLICY "Allow all read announcements" ON public.announcements FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all insert announcements" ON public.announcements;
+CREATE POLICY "Allow all insert announcements" ON public.announcements FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Allow all update announcements" ON public.announcements;
+CREATE POLICY "Allow all update announcements" ON public.announcements FOR UPDATE USING (true);
+DROP POLICY IF EXISTS "Allow all delete announcements" ON public.announcements;
+CREATE POLICY "Allow all delete announcements" ON public.announcements FOR DELETE USING (true);
