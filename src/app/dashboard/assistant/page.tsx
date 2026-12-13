@@ -3860,285 +3860,336 @@ export default function AssistantDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-neutral-800 font-sans">
-                      {/* Slot 1: 06.30 - 07.30 */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-10 text-[11px] font-mono text-slate-500 dark:text-neutral-400 bg-slate-50/50 dark:bg-neutral-900/30">
-                        <td className="font-bold bg-slate-100 dark:bg-neutral-900">06.30-07.30</td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                      </tr>
-
-                      {/* Slot 2: 07.30 - 09.30 (Shift 1, 4, 9, 11, 13) */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-24">
+                      {/* Row 1: 06.30 - 07.30 (Shift 1, 4, 9, 13 mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
                         <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
-                          07.30-09.30
+                          06.30-07.30
                         </td>
-                        {/* SENIN: SHIFT 1 */}
-                        <td className="p-1.5 align-top">
+                        {/* SENIN: SHIFT 1 (06.30 - 10.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => setSelectedShiftForModal(1)}
-                            className="w-full h-full p-2.5 rounded-xl bg-blue-100 hover:bg-blue-200 dark:bg-blue-950/80 dark:hover:bg-blue-900/80 border border-blue-300 dark:border-blue-700 text-blue-950 dark:text-blue-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 1</div>
-                            <div className="font-bold text-sm text-blue-900 dark:text-blue-200">(SI-50-12)</div>
-                            <div className="text-[10px] font-mono text-blue-700 dark:text-blue-300 mt-1">7 Grup (ADDH, IPGA, ...)</div>
+                            <div className="font-bold text-sm text-blue-900">(SI-50-12)</div>
+                            <div className="text-[10px] font-mono text-blue-700 mt-1">06.30 - 10.30</div>
+                            <div className="text-[10px] font-mono text-blue-700">7 Grup (ADDH, IPGA, ...)</div>
                           </button>
                         </td>
-                        {/* SELASA: SHIFT 4 */}
-                        <td className="p-1.5 align-top">
+                        {/* SELASA: SHIFT 4 (06.30 - 10.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => setSelectedShiftForModal(4)}
-                            className="w-full h-full p-2.5 rounded-xl bg-teal-100 hover:bg-teal-200 dark:bg-teal-950/80 dark:hover:bg-teal-900/80 border border-teal-300 dark:border-teal-700 text-teal-950 dark:text-teal-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-teal-100 hover:bg-teal-200 border border-teal-300 text-teal-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 4</div>
-                            <div className="font-bold text-sm text-teal-900 dark:text-teal-200">(SI-50-04)</div>
-                            <div className="text-[10px] font-mono text-teal-700 dark:text-teal-300 mt-1">7 Grup (MUDI, MACY, ...)</div>
+                            <div className="font-bold text-sm text-teal-900">(SI-50-04)</div>
+                            <div className="text-[10px] font-mono text-teal-700 mt-1">06.30 - 10.30</div>
+                            <div className="text-[10px] font-mono text-teal-700">7 Grup (MUDI, MACY, ...)</div>
                           </button>
                         </td>
                         {/* RABU: EMPTY */}
                         <td></td>
-                        {/* KAMIS: SHIFT 9 */}
-                        <td className="p-1.5 align-top">
+                        {/* KAMIS: SHIFT 9 (06.30 - 10.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(9);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-rose-200 hover:bg-rose-300 dark:bg-rose-950/80 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-rose-200 hover:bg-rose-300 border border-rose-300 text-rose-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 9</div>
-                            <div className="font-bold text-sm text-rose-900 dark:text-rose-200">(SI-50-03)</div>
-                            <div className="text-[10px] font-mono text-rose-700 dark:text-rose-300 mt-1">7 Grup (HAFK, ALRS, ...)</div>
+                            <div className="font-bold text-sm text-rose-900">(SI-50-03)</div>
+                            <div className="text-[10px] font-mono text-rose-700 mt-1">06.30 - 10.30</div>
+                            <div className="text-[10px] font-mono text-rose-700">7 Grup (HAFK, ALRS, ...)</div>
                           </button>
                         </td>
-                        {/* JUMAT: SHIFT 11 */}
-                        <td className="p-1.5 align-top">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedShiftForModal(11);
-                              setSelectedModalGroup(null);
-                            }}
-                            className="w-full h-full p-2.5 rounded-xl bg-sky-200 hover:bg-sky-300 dark:bg-sky-950/80 dark:hover:bg-sky-900/80 border border-sky-300 dark:border-sky-700 text-sky-950 dark:text-sky-100 font-sans text-left transition-all cursor-pointer shadow-xs"
-                          >
-                            <div className="font-black text-xs">SHIFT 11</div>
-                            <div className="font-bold text-sm text-sky-900 dark:text-sky-200">(SI-50-01)</div>
-                            <div className="text-[10px] font-mono text-sky-700 dark:text-sky-300 mt-1">7 Grup (AITS, ALRS, ...)</div>
-                          </button>
-                        </td>
-                        {/* SABTU: SHIFT 13 */}
-                        <td className="p-1.5 align-top">
+                        {/* JUMAT: EMPTY */}
+                        <td></td>
+                        {/* SABTU: SHIFT 13 (06.30 - 10.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(13);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-blue-200 hover:bg-blue-300 dark:bg-blue-950/80 dark:hover:bg-blue-900/80 border border-blue-300 dark:border-blue-700 text-blue-950 dark:text-blue-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-blue-200 hover:bg-blue-300 border border-blue-300 text-blue-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 13</div>
-                            <div className="font-bold text-sm text-blue-900 dark:text-blue-200">(SI-50-INT)</div>
-                            <div className="text-[10px] font-mono text-blue-700 dark:text-blue-300 mt-1">3 Grup (RAZA, FAAA, ...)</div>
+                            <div className="font-bold text-sm text-blue-900">(SI-50-INT)</div>
+                            <div className="text-[10px] font-mono text-blue-700 mt-1">06.30 - 10.30</div>
+                            <div className="text-[10px] font-mono text-blue-700">3 Grup (RAZA, FAAA, ...)</div>
                           </button>
                         </td>
                       </tr>
 
-                      {/* Slot 3: 09.30 - 11.30 (Shift 7 Rabu) */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-24">
+                      {/* Row 2: 07.30 - 08.30 (Shift 11 Jumat mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
                         <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
-                          09.30-11.30
+                          07.30-08.30
                         </td>
                         <td></td>
+                        {/* JUMAT: SHIFT 11 (07.30 - 11.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedShiftForModal(11);
+                              setSelectedModalGroup(null);
+                            }}
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-sky-200 hover:bg-sky-300 border border-sky-300 text-sky-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
+                          >
+                            <div className="font-black text-xs">SHIFT 11</div>
+                            <div className="font-bold text-sm text-sky-900">(SI-50-01)</div>
+                            <div className="text-[10px] font-mono text-sky-700 mt-1">07.30 - 11.30</div>
+                            <div className="text-[10px] font-mono text-sky-700">7 Grup (AITS, ALRS, ...)</div>
+                          </button>
+                        </td>
+                      </tr>
+
+                      {/* Row 3: 08.30 - 09.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          08.30-09.30
+                        </td>
                         <td></td>
-                        {/* RABU: SHIFT 7 */}
-                        <td className="p-1.5 align-top">
+                      </tr>
+
+                      {/* Row 4: 09.30 - 10.30 (Shift 7 Rabu mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          09.30-10.30
+                        </td>
+                        {/* RABU: SHIFT 7 (09.30 - 13.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(7);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 border border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 7</div>
-                            <div className="font-bold text-sm text-emerald-900 dark:text-emerald-200">(SI-50-13)</div>
-                            <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 mt-1">6 Grup (DEVO, GRGS, ...)</div>
+                            <div className="font-bold text-sm text-emerald-900">(SI-50-13)</div>
+                            <div className="text-[10px] font-mono text-emerald-700 mt-1">09.30 - 13.30</div>
+                            <div className="text-[10px] font-mono text-emerald-700">6 Grup (DEVO, GRGS, ...)</div>
                           </button>
                         </td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
                       </tr>
 
-                      {/* Slot 4: 10.30 - 12.30 (Shift 2, 5, 14) */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-24">
+                      {/* Row 5: 10.30 - 11.30 (Shift 2, 5, 14 mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
                         <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
-                          10.30-12.30
+                          10.30-11.30
                         </td>
-                        {/* SENIN: SHIFT 2 */}
-                        <td className="p-1.5 align-top">
+                        {/* SENIN: SHIFT 2 (10.30 - 14.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(2);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-rose-200 hover:bg-rose-300 dark:bg-rose-950/80 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-rose-200 hover:bg-rose-300 border border-rose-300 text-rose-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 2</div>
-                            <div className="font-bold text-sm text-rose-900 dark:text-rose-200">(SI-50-02)</div>
-                            <div className="text-[10px] font-mono text-rose-700 dark:text-rose-300 mt-1">7 Grup (GRGS, DEVO, ...)</div>
+                            <div className="font-bold text-sm text-rose-900">(SI-50-02)</div>
+                            <div className="text-[10px] font-mono text-rose-700 mt-1">10.30 - 14.30</div>
+                            <div className="text-[10px] font-mono text-rose-700">7 Grup (GRGS, DEVO, ...)</div>
                           </button>
                         </td>
-                        {/* SELASA: SHIFT 5 */}
-                        <td className="p-1.5 align-top">
+                        {/* SELASA: SHIFT 5 (10.30 - 14.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(5);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-teal-100 hover:bg-teal-200 dark:bg-teal-950/80 dark:hover:bg-teal-900/80 border border-teal-300 dark:border-teal-700 text-teal-950 dark:text-teal-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-teal-100 hover:bg-teal-200 border border-teal-300 text-teal-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 5</div>
-                            <div className="font-bold text-sm text-teal-900 dark:text-teal-200">(SI-50-09)</div>
-                            <div className="text-[10px] font-mono text-teal-700 dark:text-teal-300 mt-1">7 Grup (TICS, SYOW, ...)</div>
+                            <div className="font-bold text-sm text-teal-900">(SI-50-09)</div>
+                            <div className="text-[10px] font-mono text-teal-700 mt-1">10.30 - 14.30</div>
+                            <div className="text-[10px] font-mono text-teal-700">7 Grup (TICS, SYOW, ...)</div>
                           </button>
                         </td>
                         <td></td>
-                        <td></td>
-                        <td></td>
-                        {/* SABTU: SHIFT 14 */}
-                        <td className="p-1.5 align-top">
+                        {/* SABTU: SHIFT 14 (10.30 - 14.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(14);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-neutral-800 dark:hover:bg-neutral-700 border border-slate-300 dark:border-neutral-700 text-slate-900 dark:text-white font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 border border-slate-300 text-slate-900 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 14</div>
-                            <div className="font-bold text-sm text-slate-800 dark:text-neutral-200">(SI-50-07)</div>
-                            <div className="text-[10px] font-mono text-slate-600 dark:text-neutral-400 mt-1">7 Grup (IREM, NNUA, ...)</div>
+                            <div className="font-bold text-sm text-slate-800">(SI-50-07)</div>
+                            <div className="text-[10px] font-mono text-slate-600 mt-1">10.30 - 14.30</div>
+                            <div className="text-[10px] font-mono text-slate-600">7 Grup (IREM, NNUA, ...)</div>
                           </button>
                         </td>
                       </tr>
 
-                      {/* Slot 5: 13.30 - 15.30 (Shift 8 Rabu, Shift 12 Jumat) */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-24">
+                      {/* Row 6: 11.30 - 12.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
                         <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
-                          13.30-15.30
+                          11.30-12.30
                         </td>
                         <td></td>
                         <td></td>
-                        {/* RABU: SHIFT 8 */}
-                        <td className="p-1.5 align-top">
+                      </tr>
+
+                      {/* Row 7: 12.30 - 13.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          12.30-13.30
+                        </td>
+                        <td></td>
+                        <td></td>
+                      </tr>
+
+                      {/* Row 8: 13.30 - 14.30 (Shift 8 Rabu mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          13.30-14.30
+                        </td>
+                        {/* RABU: SHIFT 8 (13.30 - 17.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(8);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-orange-200 hover:bg-orange-300 dark:bg-orange-950/80 dark:hover:bg-orange-900/80 border border-orange-300 dark:border-orange-700 text-orange-950 dark:text-orange-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-orange-200 hover:bg-orange-300 border border-orange-300 text-orange-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 8</div>
-                            <div className="font-bold text-sm text-orange-900 dark:text-orange-200">(SI-50-05)</div>
-                            <div className="text-[10px] font-mono text-orange-700 dark:text-orange-300 mt-1">7 Grup (MJFA, MACY, ...)</div>
+                            <div className="font-bold text-sm text-orange-900">(SI-50-05)</div>
+                            <div className="text-[10px] font-mono text-orange-700 mt-1">13.30 - 17.30</div>
+                            <div className="text-[10px] font-mono text-orange-700">7 Grup (MJFA, MACY, ...)</div>
                           </button>
                         </td>
                         <td></td>
-                        {/* JUMAT: SHIFT 12 */}
-                        <td className="p-1.5 align-top">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedShiftForModal(12);
-                              setSelectedModalGroup(null);
-                            }}
-                            className="w-full h-full p-2.5 rounded-xl bg-amber-200 hover:bg-amber-300 dark:bg-amber-950/80 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 font-sans text-left transition-all cursor-pointer shadow-xs"
-                          >
-                            <div className="font-black text-xs">SHIFT 12</div>
-                            <div className="font-bold text-sm text-amber-900 dark:text-amber-200">(SI-50-08)</div>
-                            <div className="text-[10px] font-mono text-amber-700 dark:text-amber-300 mt-1">7 Grup (ADRP, INTC, ...)</div>
-                          </button>
-                        </td>
                         <td></td>
                       </tr>
 
-                      {/* Slot 6: 14.30 - 16.30 (Shift 3, 6, 10, 15) */}
-                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-24">
+                      {/* Row 9: 14.30 - 15.30 (Shift 3, 6, 10, 12, 15 mulai) */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
                         <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
-                          14.30-16.30
+                          14.30-15.30
                         </td>
-                        {/* SENIN: SHIFT 3 */}
-                        <td className="p-1.5 align-top">
+                        {/* SENIN: SHIFT 3 (14.30 - 18.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(3);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/80 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 3</div>
-                            <div className="font-bold text-sm text-rose-900 dark:text-rose-200">(SI-50-11)</div>
-                            <div className="text-[10px] font-mono text-rose-700 dark:text-rose-300 mt-1">7 Grup (TICS, LAUF, ...)</div>
+                            <div className="font-bold text-sm text-rose-900">(SI-50-11)</div>
+                            <div className="text-[10px] font-mono text-rose-700 mt-1">14.30 - 18.30</div>
+                            <div className="text-[10px] font-mono text-rose-700">7 Grup (TICS, LAUF, ...)</div>
                           </button>
                         </td>
-                        {/* SELASA: SHIFT 6 */}
-                        <td className="p-1.5 align-top">
+                        {/* SELASA: SHIFT 6 (14.30 - 18.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(6);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/80 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 6</div>
-                            <div className="font-bold text-sm text-amber-900 dark:text-amber-200">(SI-50-10)</div>
-                            <div className="text-[10px] font-mono text-amber-700 dark:text-amber-300 mt-1">7 Grup (IPGA, ADRP, ...)</div>
+                            <div className="font-bold text-sm text-amber-900">(SI-50-10)</div>
+                            <div className="text-[10px] font-mono text-amber-700 mt-1">14.30 - 18.30</div>
+                            <div className="text-[10px] font-mono text-amber-700">7 Grup (IPGA, ADRP, ...)</div>
                           </button>
                         </td>
-                        <td></td>
-                        {/* KAMIS: SHIFT 10 */}
-                        <td className="p-1.5 align-top">
+                        {/* KAMIS: SHIFT 10 (14.30 - 18.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(10);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 dark:bg-purple-950/80 dark:hover:bg-purple-900/80 border border-purple-300 dark:border-purple-700 text-purple-950 dark:text-purple-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 border border-purple-300 text-purple-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 10</div>
-                            <div className="font-bold text-sm text-purple-900 dark:text-purple-200">(SI-50-06)</div>
-                            <div className="text-[10px] font-mono text-purple-700 dark:text-purple-300 mt-1">7 Grup (RAAP, ARSM, ...)</div>
+                            <div className="font-bold text-sm text-purple-900">(SI-50-06)</div>
+                            <div className="text-[10px] font-mono text-purple-700 mt-1">14.30 - 18.30</div>
+                            <div className="text-[10px] font-mono text-purple-700">7 Grup (RAAP, ARSM, ...)</div>
                           </button>
                         </td>
-                        <td></td>
-                        {/* SABTU: SHIFT 15 */}
-                        <td className="p-1.5 align-top">
+                        {/* JUMAT: SHIFT 12 (14.30 - 18.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedShiftForModal(12);
+                              setSelectedModalGroup(null);
+                            }}
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-amber-200 hover:bg-amber-300 border border-amber-300 text-amber-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
+                          >
+                            <div className="font-black text-xs">SHIFT 12</div>
+                            <div className="font-bold text-sm text-amber-900">(SI-50-08)</div>
+                            <div className="text-[10px] font-mono text-amber-700 mt-1">14.30 - 18.30</div>
+                            <div className="text-[10px] font-mono text-amber-700">7 Grup (ADRP, INTC, ...)</div>
+                          </button>
+                        </td>
+                        {/* SABTU: SHIFT 15 (14.30 - 18.30) */}
+                        <td rowSpan={4} className="p-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedShiftForModal(15);
                               setSelectedModalGroup(null);
                             }}
-                            className="w-full h-full p-2.5 rounded-xl bg-rose-300/80 hover:bg-rose-300 dark:bg-rose-950 dark:hover:bg-rose-900 border border-rose-400 dark:border-rose-600 text-rose-950 dark:text-rose-100 font-sans text-left transition-all cursor-pointer shadow-xs"
+                            className="w-full h-full min-h-[12rem] p-2.5 rounded-xl bg-rose-300/80 hover:bg-rose-300 border border-rose-400 text-rose-950 font-sans text-left transition-all cursor-pointer shadow-xs flex flex-col justify-center"
                           >
                             <div className="font-black text-xs">SHIFT 15</div>
-                            <div className="font-bold text-sm text-rose-900 dark:text-rose-200">(SI-50-14)</div>
-                            <div className="text-[10px] font-mono text-rose-700 dark:text-rose-300 mt-1">7 Grup (MACY, MUNR, ...)</div>
+                            <div className="font-bold text-sm text-rose-900">(SI-50-14)</div>
+                            <div className="text-[10px] font-mono text-rose-700 mt-1">14.30 - 18.30</div>
+                            <div className="text-[10px] font-mono text-rose-700">7 Grup (MACY, MUNR, ...)</div>
                           </button>
                         </td>
+                      </tr>
+
+                      {/* Row 10: 15.30 - 16.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          15.30-16.30
+                        </td>
+                      </tr>
+
+                      {/* Row 11: 16.30 - 17.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          16.30-17.30
+                        </td>
+                      </tr>
+
+                      {/* Row 12: 17.30 - 18.30 */}
+                      <tr className="divide-x divide-slate-200 dark:divide-neutral-800 h-14">
+                        <td className="font-mono text-[11px] font-bold text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-900">
+                          17.30-18.30
+                        </td>
+                        <td></td>
                       </tr>
                     </tbody>
                   </table>

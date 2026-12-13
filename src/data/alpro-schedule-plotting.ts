@@ -59,9 +59,9 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     className: "SI-50-12",
     day: "Senin",
     dayIndex: 1,
-    startTime: "07:30",
-    endTime: "09:30",
-    timeDisplay: "07.30 - 09.30",
+    startTime: "06:30",
+    endTime: "10:30",
+    timeDisplay: "06.30 - 10.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -80,8 +80,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Senin",
     dayIndex: 1,
     startTime: "10:30",
-    endTime: "12:30",
-    timeDisplay: "10.30 - 12.30",
+    endTime: "14:30",
+    timeDisplay: "10.30 - 14.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -100,8 +100,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Senin",
     dayIndex: 1,
     startTime: "14:30",
-    endTime: "16:30",
-    timeDisplay: "14.30 - 16.30",
+    endTime: "18:30",
+    timeDisplay: "14.30 - 18.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -121,9 +121,9 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     className: "SI-50-04",
     day: "Selasa",
     dayIndex: 2,
-    startTime: "07:30",
-    endTime: "09:30",
-    timeDisplay: "07.30 - 09.30",
+    startTime: "06:30",
+    endTime: "10:30",
+    timeDisplay: "06.30 - 10.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -142,8 +142,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Selasa",
     dayIndex: 2,
     startTime: "10:30",
-    endTime: "12:30",
-    timeDisplay: "10.30 - 12.30",
+    endTime: "14:30",
+    timeDisplay: "10.30 - 14.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -162,8 +162,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Selasa",
     dayIndex: 2,
     startTime: "14:30",
-    endTime: "16:30",
-    timeDisplay: "14.30 - 16.30",
+    endTime: "18:30",
+    timeDisplay: "14.30 - 18.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -184,8 +184,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Rabu",
     dayIndex: 3,
     startTime: "09:30",
-    endTime: "11:30",
-    timeDisplay: "09.30 - 11.30",
+    endTime: "13:30",
+    timeDisplay: "09.30 - 13.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -204,8 +204,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Rabu",
     dayIndex: 3,
     startTime: "13:30",
-    endTime: "15:30",
-    timeDisplay: "13.30 - 15.30",
+    endTime: "17:30",
+    timeDisplay: "13.30 - 17.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -225,9 +225,9 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     className: "SI-50-03",
     day: "Kamis",
     dayIndex: 4,
-    startTime: "07:30",
-    endTime: "09:30",
-    timeDisplay: "07.30 - 09.30",
+    startTime: "06:30",
+    endTime: "10:30",
+    timeDisplay: "06.30 - 10.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -246,8 +246,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Kamis",
     dayIndex: 4,
     startTime: "14:30",
-    endTime: "16:30",
-    timeDisplay: "14.30 - 16.30",
+    endTime: "18:30",
+    timeDisplay: "14.30 - 18.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -268,8 +268,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Jumat",
     dayIndex: 5,
     startTime: "07:30",
-    endTime: "09:30",
-    timeDisplay: "07.30 - 09.30",
+    endTime: "11:30",
+    timeDisplay: "07.30 - 11.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -287,9 +287,9 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     className: "SI-50-08",
     day: "Jumat",
     dayIndex: 5,
-    startTime: "13:30",
-    endTime: "15:30",
-    timeDisplay: "13.30 - 15.30",
+    startTime: "14:30",
+    endTime: "18:30",
+    timeDisplay: "14.30 - 18.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -309,9 +309,9 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     className: "SI-50-INT",
     day: "Sabtu",
     dayIndex: 6,
-    startTime: "07:30",
-    endTime: "09:30",
-    timeDisplay: "07.30 - 09.30",
+    startTime: "06:30",
+    endTime: "10:30",
+    timeDisplay: "06.30 - 10.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -330,8 +330,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Sabtu",
     dayIndex: 6,
     startTime: "10:30",
-    endTime: "12:30",
-    timeDisplay: "10.30 - 12.30",
+    endTime: "14:30",
+    timeDisplay: "10.30 - 14.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -350,8 +350,8 @@ export const ALPRO_15_SHIFTS: ShiftSchedule[] = [
     day: "Sabtu",
     dayIndex: 6,
     startTime: "14:30",
-    endTime: "16:30",
-    timeDisplay: "14.30 - 16.30",
+    endTime: "18:30",
+    timeDisplay: "14.30 - 18.30",
     room: "R1 Lantai 8 TULT",
     totalGroups: 7,
     color: {
@@ -1416,7 +1416,7 @@ export function getCurrentOngoingShift(nowDate: Date = new Date()): {
     }
   }
 
-  const isLabOperatingHours = currentTotalMinutes >= 7 * 60 && currentTotalMinutes <= 18 * 60;
+  const isLabOperatingHours = currentTotalMinutes >= 6 * 60 + 30 && currentTotalMinutes <= 18 * 60 + 30;
 
   return {
     activeShift,
