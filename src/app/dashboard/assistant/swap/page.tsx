@@ -19,7 +19,11 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
-import { ALPRO_ASSISTANTS, getAssistantByCode } from "@/data/assistants-roster";
+import {
+  ALPRO_ASSISTANTS,
+  getAssistantByCode,
+  isComplianceAndIntegrity,
+} from "@/data/assistants-roster";
 import { ALPRO_15_SHIFTS } from "@/data/alpro-schedule-plotting";
 import Link from "next/link";
 
@@ -99,6 +103,8 @@ export const INITIAL_OFFICIAL_SWAPS: OfficialSwapItem[] = [
 ];
 
 export default function SwapEngineDashboard() {
+  const [sessionUser, setSessionUser] = useState<string>("MACY");
+  const isKomdis = isComplianceAndIntegrity(sessionUser);
   const [swaps, setSwaps] = useState<OfficialSwapItem[]>(INITIAL_OFFICIAL_SWAPS);
   const [swapType, setSwapType] = useState<"SWAP" | "HIBAH">("SWAP");
   const [requesterCode, setRequesterCode] = useState("MJFA");
@@ -114,6 +120,16 @@ export default function SwapEngineDashboard() {
   const [activeProofModal, setActiveProofModal] = useState<OfficialSwapItem | null>(null);
 
   useEffect(() => {
+    if (typeof document !== "undefined") {
+      const rawCookies = document.cookie ? document.cookie.split("; ") : [];
+      for (const c of rawCookies) {
+        const [k, v] = c.split("=");
+        if (k === "mock_session" && v) {
+          setSessionUser(decodeURIComponent(v));
+          break;
+        }
+      }
+    }
     if (typeof window !== "undefined") {
       try {
         const savedSwaps = localStorage.getItem("alpro_official_swaps");
@@ -187,6 +203,7 @@ export default function SwapEngineDashboard() {
     id: string | number,
     newStatus: "APPROVED" | "PENDING" | "REJECTED"
   ) => {
+    if (!isKomdis) return;
     setSwaps((prev) => {
       const updated = prev.map((s) => {
         if (s.id === id) {
@@ -204,6 +221,7 @@ export default function SwapEngineDashboard() {
   };
 
   const handleToggleSwapStatus = (id: string | number) => {
+    if (!isKomdis) return;
     setSwaps((prev) => {
       const updated = prev.map((s) => {
         if (s.id === id) {
@@ -222,6 +240,7 @@ export default function SwapEngineDashboard() {
   };
 
   const handleDeleteSwap = (id: string | number) => {
+    if (!isKomdis) return;
     setSwaps((prev) => {
       const updated = prev.filter((s) => s.id !== id);
       if (typeof window !== "undefined") {
@@ -674,7 +693,7 @@ export default function SwapEngineDashboard() {
                     Asprak Pengganti / Penerima Hibah
                   </th>
                   <th
-                    colSpan={5}
+                    colSpan={isKomdis ? 5 : 1}
                     className="bg-slate-200 text-slate-800 dark:bg-neutral-800 dark:text-neutral-200 border-b border-slate-300 dark:border-neutral-700 py-2.5 px-4 text-center font-bold text-xs uppercase tracking-wider"
                   >
                     Status &amp; Validasi
@@ -709,18 +728,22 @@ export default function SwapEngineDashboard() {
                   <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 border-r border-slate-300 dark:border-neutral-700 py-2 px-3 font-semibold text-xs text-center whitespace-nowrap min-w-[130px]">
                     Status
                   </th>
-                  <th className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[70px]">
-                    ACC
-                  </th>
-                  <th className="bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[85px]">
-                    ON HOLD
-                  </th>
-                  <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
-                    REJECT
-                  </th>
-                  <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
-                    Hapus
-                  </th>
+                  {isKomdis && (
+                    <>
+                      <th className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[70px]">
+                        ACC
+                      </th>
+                      <th className="bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[85px]">
+                        ON HOLD
+                      </th>
+                      <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
+                        REJECT
+                      </th>
+                      <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
+                        Hapus
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
 
@@ -858,68 +881,72 @@ export default function SwapEngineDashboard() {
                         )}
                       </td>
 
-                      {/* 2. Kolom ACC */}
-                      <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
-                        <button
-                          type="button"
-                          onClick={() => handleSetSwapStatus(row.id, "APPROVED")}
-                          title="Setujui (ACC)"
-                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                            row.status === "APPROVED"
-                              ? "bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-300 dark:ring-emerald-700"
-                              : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80"
-                          }`}
-                        >
-                          <Check size={12} />
-                          <span>ACC</span>
-                        </button>
-                      </td>
+                      {isKomdis && (
+                        <>
+                          {/* 2. Kolom ACC */}
+                          <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
+                            <button
+                              type="button"
+                              onClick={() => handleSetSwapStatus(row.id, "APPROVED")}
+                              title="Setujui (ACC)"
+                              className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                                row.status === "APPROVED"
+                                  ? "bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-300 dark:ring-emerald-700"
+                                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80"
+                              }`}
+                            >
+                              <Check size={12} />
+                              <span>ACC</span>
+                            </button>
+                          </td>
 
-                      {/* 3. Kolom ON HOLD */}
-                      <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
-                        <button
-                          type="button"
-                          onClick={() => handleSetSwapStatus(row.id, "PENDING")}
-                          title="Tunda (ON HOLD)"
-                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                            row.status === "PENDING"
-                              ? "bg-amber-500 text-slate-950 font-black shadow-xs ring-2 ring-amber-300 dark:ring-amber-700"
-                              : "bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80"
-                          }`}
-                        >
-                          <Clock size={12} />
-                          <span>ON HOLD</span>
-                        </button>
-                      </td>
+                          {/* 3. Kolom ON HOLD */}
+                          <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
+                            <button
+                              type="button"
+                              onClick={() => handleSetSwapStatus(row.id, "PENDING")}
+                              title="Tunda (ON HOLD)"
+                              className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                                row.status === "PENDING"
+                                  ? "bg-amber-500 text-slate-950 font-black shadow-xs ring-2 ring-amber-300 dark:ring-amber-700"
+                                  : "bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80"
+                              }`}
+                            >
+                              <Clock size={12} />
+                              <span>ON HOLD</span>
+                            </button>
+                          </td>
 
-                      {/* 4. Kolom REJECT */}
-                      <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
-                        <button
-                          type="button"
-                          onClick={() => handleSetSwapStatus(row.id, "REJECTED")}
-                          title="Tolak (REJECT)"
-                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                            row.status === "REJECTED"
-                              ? "bg-rose-600 text-white shadow-xs ring-2 ring-rose-300 dark:ring-rose-700"
-                              : "bg-rose-50 hover:bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80"
-                          }`}
-                        >
-                          <X size={12} />
-                          <span>REJECT</span>
-                        </button>
-                      </td>
+                          {/* 4. Kolom REJECT */}
+                          <td className="py-3 px-2 text-center border-r border-slate-200 dark:border-neutral-800">
+                            <button
+                              type="button"
+                              onClick={() => handleSetSwapStatus(row.id, "REJECTED")}
+                              title="Tolak (REJECT)"
+                              className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                                row.status === "REJECTED"
+                                  ? "bg-rose-600 text-white shadow-xs ring-2 ring-rose-300 dark:ring-rose-700"
+                                  : "bg-rose-50 hover:bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80"
+                              }`}
+                            >
+                              <X size={12} />
+                              <span>REJECT</span>
+                            </button>
+                          </td>
 
-                      {/* 5. Kolom Hapus */}
-                      <td className="py-3 px-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSwap(row.id)}
-                          title="Hapus catatan pertukaran / hibah"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </td>
+                          {/* 5. Kolom Hapus */}
+                          <td className="py-3 px-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSwap(row.id)}
+                              title="Hapus catatan pertukaran / hibah"
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}
