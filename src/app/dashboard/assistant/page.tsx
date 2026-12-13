@@ -1202,7 +1202,6 @@ export default function AssistantDashboard() {
           assistantCode={sessionUser}
           currentRole={currentRole}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-          onRoleChange={(r) => setCurrentRole(r)}
         />
 
         {/* GLOBAL BACK NAVIGATION & BREADCRUMB (When inside any feature tab) */}
@@ -4774,54 +4773,8 @@ export default function AssistantDashboard() {
                 </div>
               </div>
 
-              {/* Right Column: Role & Wewenang + Simulasi Role Switcher + Keamanan */}
+              {/* Right Column: Keamanan & Sesi */}
               <div className="lg:col-span-5 space-y-6">
-                {/* Role & Wewenang Card */}
-                <div className="bg-white dark:bg-[#0e071a] rounded-2xl p-6 border border-slate-200/80 dark:border-purple-950/60 shadow-xs space-y-4 transition-colors">
-                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck size={18} className="text-purple-600 dark:text-purple-400" />
-                      <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white uppercase tracking-wider">
-                        Role & Wewenang
-                      </h3>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-2.5 py-0.5 rounded-full border border-purple-200 dark:border-purple-800">
-                      {currentRole}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
-                    {currentRole === "SUPER_ADMIN"
-                      ? "Super Admin (MACY & DEVO): Otoritas tertinggi sistem, kendali penuh seluruh modul, inventaris, perizinan, dan penugasan laboratorium."
-                      : currentRole === "ADMIN"
-                      ? "Administrator (Executive Board & Compliance and Integrity): Akses penuh inventaris, rekap kehadiran, pembukuan kas, serta tata tertib komdis."
-                      : "Asisten Praktikum (Asprak Biasa): Pengampu shift materi praktikum, bimbingan modul, penilaian, dan live rating."}
-                  </p>
-
-                  {/* Simulasi Role Switcher with Clean Pills */}
-                  <div className="pt-2 border-t border-slate-100 dark:border-neutral-800 space-y-2">
-                    <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                      Tingkat Hak Akses Pengguna:
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(["SUPER_ADMIN", "ADMIN", "ASPRAK"] as const).map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => setCurrentRole(r)}
-                          className={`py-2 rounded-xl text-[11px] font-mono font-bold transition-all cursor-pointer ${
-                            currentRole === r
-                              ? "bg-purple-700 text-white shadow-xs"
-                              : "bg-slate-100 dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-700"
-                          }`}
-                        >
-                          {r}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
                 {/* Keamanan & Sesi Card */}
                 <div className="bg-white dark:bg-[#0e071a] rounded-2xl p-6 border border-slate-200/80 dark:border-purple-950/60 shadow-xs space-y-3 transition-colors">
                   <div className="flex items-center gap-2 border-b border-slate-100 dark:border-neutral-800 pb-3">
