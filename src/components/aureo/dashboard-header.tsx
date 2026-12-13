@@ -5,7 +5,6 @@ import Image from "next/image";
 import { logoutAction } from "@/app/(auth)/actions/auth";
 import {
   RotateCw,
-  Bell,
   ChevronDown,
   LogOut,
   User,
@@ -29,7 +28,6 @@ export function DashboardHeader({
   onOpenMobileMenu,
 }: DashboardHeaderProps) {
   const [showDropdown, setShowDropdown] = useState(false);
-  const [notificationCount, setNotificationCount] = useState(2);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeCode, setActiveCode] = useState(assistantCode);
 
@@ -109,23 +107,6 @@ export function DashboardHeader({
         >
           <RotateCw size={14} className={isRefreshing ? "animate-spin text-purple-600" : ""} />
         </button>
-
-        {/* Notification Bell with red counter badge '4' matching Image 1 */}
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setNotificationCount(0)}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white dark:bg-[#120824] border border-slate-200/80 dark:border-purple-900/40 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-purple-600 dark:hover:text-purple-400 shadow-xs transition-colors cursor-pointer"
-            title="Pemberitahuan Praktikum"
-          >
-            <Bell size={14} />
-            {notificationCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white font-mono text-[9px] font-bold flex items-center justify-center shadow-xs">
-                {notificationCount}
-              </span>
-            )}
-          </button>
-        </div>
 
         {/* User Pill matching Image 1: Avatar Initial + Name */}
         <div className="relative shrink-0">
