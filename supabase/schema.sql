@@ -90,6 +90,8 @@ DROP POLICY IF EXISTS "Allow all read asprak_attendance" ON public.asprak_attend
 CREATE POLICY "Allow all read asprak_attendance" ON public.asprak_attendance FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Allow all insert asprak_attendance" ON public.asprak_attendance;
 CREATE POLICY "Allow all insert asprak_attendance" ON public.asprak_attendance FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Allow all update asprak_attendance" ON public.asprak_attendance;
+CREATE POLICY "Allow all update asprak_attendance" ON public.asprak_attendance FOR UPDATE USING (true);
 DROP POLICY IF EXISTS "Allow all delete asprak_attendance" ON public.asprak_attendance;
 CREATE POLICY "Allow all delete asprak_attendance" ON public.asprak_attendance FOR DELETE USING (true);
 

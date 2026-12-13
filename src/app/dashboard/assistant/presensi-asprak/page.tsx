@@ -10,6 +10,7 @@ import {
   AssistantProfile,
   getAssistantByCode,
   getAssistantAccessLevel,
+  isComplianceAndIntegrity,
 } from "@/data/assistants-roster";
 import {
   ALPRO_15_SHIFTS,
@@ -65,7 +66,12 @@ export interface AttendanceRecord {
   shiftTime: string;
   timestamp: string;
   photoUrl: string;
-  status: "Hadir Tepat Waktu" | "Terlambat" | "Shift Swap (Pengganti)";
+  status:
+    | "Menunggu Verifikasi Komdis"
+    | "Hadir Tepat Waktu"
+    | "Terlambat"
+    | "Shift Swap (Pengganti)"
+    | "Tidak Hadir";
   notes: string;
   verifiedBySystem?: boolean;
 }
@@ -240,7 +246,13 @@ export default function PresensiAsprakPage() {
   const [sessionUserCode, setSessionUserCode] = useState<string>("MACY");
   const [selectedAssistantCode, setSelectedAssistantCode] = useState<string>("MACY");
   const [selectedShiftNumber, setSelectedShiftNumber] = useState<number>(14);
-  const [status, setStatus] = useState<"Hadir Tepat Waktu" | "Terlambat" | "Shift Swap (Pengganti)">("Hadir Tepat Waktu");
+  const [status, setStatus] = useState<
+    | "Menunggu Verifikasi Komdis"
+    | "Hadir Tepat Waktu"
+    | "Terlambat"
+    | "Shift Swap (Pengganti)"
+    | "Tidak Hadir"
+  >("Hadir Tepat Waktu");
   const [notes, setNotes] = useState<string>("Mengawal praktikan dan mendampingi pelaksanaan modul.");
   const [currentTimeStr, setCurrentTimeStr] = useState<string>("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
@@ -262,9 +274,10 @@ export default function PresensiAsprakPage() {
   const [activePhotoModal, setActivePhotoModal] = useState<AttendanceRecord | null>(null);
   const [deleteTargetRecord, setDeleteTargetRecord] = useState<AttendanceRecord | null>(null);
 
-  // Admin Access Check (hanya Admin yang boleh hapus presensi)
+  // Admin & Komdis Access Check
   const currentAccessLevel = getAssistantAccessLevel(sessionUserCode);
   const isAdmin = currentAccessLevel === "SUPER_ADMIN" || currentAccessLevel === "ADMIN";
+  const isKomdis = isComplianceAndIntegrity(sessionUserCode);
 
   // Rekap Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -585,6 +598,40 @@ export default function PresensiAsprakPage() {
     void deleteAsprakAttendanceFromDb(recordId);
   };
 
+  // Update attendance status (Khusus Komdis / Compliance & Integrity)
+  const handleUpdateAttendanceStatus = async (
+    recordId: string,
+    nextStatus: AttendanceRecord["status"]
+  ) => {
+    if (!isKomdis) return;
+    const updated = attendanceLogs.map((rec) =>
+      rec.id === recordId ? { ...rec, status: nextStatus } : rec
+    );
+    setAttendanceLogs(updated);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    try {
+      const res = await fetch("/api/attendance/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: recordId, status: nextStatus }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setCloudSyncError(data?.error || "Gagal memperbarui status kehadiran ke server.");
+      } else {
+        setCloudSyncError(null);
+      }
+    } catch {
+      setCloudSyncError("Gagal memperbarui status kehadiran ke server.");
+    }
+  };
+
   // Submit attendance record
   const handleSubmitAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -595,6 +642,10 @@ export default function PresensiAsprakPage() {
 
     const asst = getAssistantByCode(selectedAssistantCode);
     const shiftObj = ALPRO_15_SHIFTS.find((s) => s.shiftNumber === selectedShiftNumber);
+
+    const effectiveStatus: AttendanceRecord["status"] = isKomdis
+      ? status
+      : "Menunggu Verifikasi Komdis";
 
     const newRecord: AttendanceRecord = {
       id: `att-${Date.now()}`,
@@ -615,7 +666,7 @@ export default function PresensiAsprakPage() {
           new Date().toLocaleTimeString("id-ID") +
           " WIB",
       photoUrl: capturedImage,
-      status: status,
+      status: effectiveStatus,
       notes: notes,
       verifiedBySystem: true,
     };
@@ -1032,15 +1083,24 @@ export default function PresensiAsprakPage() {
                       <label className="text-[11px] font-mono font-medium text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
                         Status Kehadiran
                       </label>
-                      <select
-                        value={status}
-                        onChange={(e: any) => setStatus(e.target.value)}
-                        className="w-full bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
-                      >
-                        <option value="Hadir Tepat Waktu">Hadir Tepat Waktu</option>
-                        <option value="Terlambat">Terlambat (&lt; 15 menit)</option>
-                        <option value="Shift Swap (Pengganti)">Shift Swap (Pengganti)</option>
-                      </select>
+                      {isKomdis ? (
+                        <select
+                          value={status}
+                          onChange={(e: any) => setStatus(e.target.value)}
+                          className="w-full bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+                        >
+                          <option value="Hadir Tepat Waktu">Hadir Tepat Waktu</option>
+                          <option value="Terlambat">Terlambat (&lt; 15 menit)</option>
+                          <option value="Shift Swap (Pengganti)">Shift Swap (Pengganti)</option>
+                          <option value="Menunggu Verifikasi Komdis">Menunggu Verifikasi Komdis</option>
+                          <option value="Tidak Hadir">Tidak Hadir</option>
+                        </select>
+                      ) : (
+                        <div className="w-full bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-2 text-xs font-mono text-amber-800 flex items-center justify-between gap-2">
+                          <span className="font-semibold">Menunggu Verifikasi Komdis</span>
+                          <span className="text-[10px] text-amber-600">Ditetapkan CnI</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1">
@@ -1331,9 +1391,11 @@ export default function PresensiAsprakPage() {
                       className="px-3 py-2 rounded-xl bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-mono text-slate-700 dark:text-neutral-300 cursor-pointer"
                     >
                       <option value="ALL">Semua Status</option>
+                      <option value="Menunggu Verifikasi Komdis">Menunggu Verifikasi Komdis</option>
                       <option value="Hadir Tepat Waktu">Hadir Tepat Waktu</option>
                       <option value="Terlambat">Terlambat</option>
                       <option value="Shift Swap (Pengganti)">Shift Swap</option>
+                      <option value="Tidak Hadir">Tidak Hadir</option>
                     </select>
                   </div>
                 </div>
@@ -1386,15 +1448,43 @@ export default function PresensiAsprakPage() {
                           <span
                             className={`text-[9px] font-mono px-2 py-0.5 rounded shrink-0 ${
                               log.status === "Hadir Tepat Waktu"
-                                ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                 : log.status === "Terlambat"
-                                ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60"
-                                : "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60"
+                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                : log.status === "Tidak Hadir"
+                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                : log.status === "Menunggu Verifikasi Komdis"
+                                ? "bg-slate-100 text-slate-700 border border-slate-300"
+                                : "bg-indigo-50 text-indigo-700 border border-indigo-200"
                             }`}
                           >
                             {log.status}
                           </span>
                         </div>
+
+                        {isKomdis && (
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="text-[10px] font-mono text-slate-500 font-semibold">
+                              Set Status (Komdis):
+                            </span>
+                            <select
+                              value={log.status}
+                              onChange={(e) =>
+                                void handleUpdateAttendanceStatus(
+                                  log.id,
+                                  e.target.value as AttendanceRecord["status"]
+                                )
+                              }
+                              className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-mono text-slate-800 cursor-pointer"
+                            >
+                              <option value="Menunggu Verifikasi Komdis">Menunggu Verifikasi Komdis</option>
+                              <option value="Hadir Tepat Waktu">Hadir Tepat Waktu</option>
+                              <option value="Terlambat">Terlambat</option>
+                              <option value="Shift Swap (Pengganti)">Shift Swap (Pengganti)</option>
+                              <option value="Tidak Hadir">Tidak Hadir</option>
+                            </select>
+                          </div>
+                        )}
 
                         {/* Shift and time */}
                         <div className="p-2 rounded-lg bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/5 text-[11px] font-mono space-y-0.5">
