@@ -5,6 +5,7 @@ import Image from "next/image";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
 import { DashboardHeader } from "@/components/aureo/dashboard-header";
 import { BroadcastBanner } from "@/components/aureo/broadcast-banner";
+import { EditSwapModal } from "@/components/aureo/edit-swap-modal";
 import { SI50_CLASSES, SIClass } from "@/lib/si-classes";
 import { MOODLE_STUDENTS_BY_CLASS, LMS_ALPRO_METADATA } from "@/data/moodle-alpro-students";
 import {
@@ -46,6 +47,7 @@ import Link from "next/link";
 import {
   Lock,
   ArrowLeft,
+  Pencil,
   FileText,
   Edit3,
   Play,
@@ -189,6 +191,7 @@ export default function AssistantDashboard() {
       }
       const user = parsed.mock_session || "MACY";
       setSessionUser(user);
+      setRequesterCode(user);
       const asst = getAssistantByCode(user);
       if (
         parsed.mock_role &&
@@ -751,7 +754,7 @@ export default function AssistantDashboard() {
   const [swapModul, setSwapModul] = useState<1 | 2 | 3>(1);
   const [swapFilterModul, setSwapFilterModul] = useState<"ALL" | 1 | 2 | 3>("ALL");
   const [swapFilterStatus, setSwapFilterStatus] = useState<"ALL" | "APPROVED" | "PENDING" | "REJECTED">("ALL");
-  const [requesterCode, setRequesterCode] = useState("MJFA");
+  const [requesterCode, setRequesterCode] = useState("MACY");
   const [shiftSourceNum, setShiftSourceNum] = useState<number>(6);
   const [shiftTargetNum, setShiftTargetNum] = useState<number>(15);
   const [replacementCode, setReplacementCode] = useState("MAYR");
@@ -761,6 +764,7 @@ export default function AssistantDashboard() {
   const [hibahProofPreview, setHibahProofPreview] = useState<string | null>(null);
   const [hibahProofFileName, setHibahProofFileName] = useState("");
   const [activeProofModal, setActiveProofModal] = useState<OfficialSwapItem | null>(null);
+  const [editingSwap, setEditingSwap] = useState<OfficialSwapItem | null>(null);
   const [expandedShiftId, setExpandedShiftId] = useState<number | null>(null);
   const [showAllStudentsInShift, setShowAllStudentsInShift] = useState<Record<number, boolean>>({});
 
@@ -1041,7 +1045,8 @@ export default function AssistantDashboard() {
     if (!replacementCode || !shiftSourceNum) return;
     if (swapType === "SWAP" && !shiftTargetNum) return;
 
-    const reqObj = getAssistantByCode(requesterCode) || currentAssistantProfile;
+    const effectiveRequester = isUserAdmin ? requesterCode : sessionUser;
+    const reqObj = getAssistantByCode(effectiveRequester) || currentAssistantProfile;
     const repObj = getAssistantByCode(replacementCode);
     const isHibah = swapType === "HIBAH";
 
@@ -1132,6 +1137,21 @@ export default function AssistantDashboard() {
       return updated;
     });
     void deleteShiftSwapFromDb(id);
+  };
+
+  const handleSaveEditedSwap = (updatedSwap: OfficialSwapItem) => {
+    if (!isUserAdmin && !isUserKomdis) return;
+    setSwaps((prev) => {
+      const updated = prev.map((s) => (s.id === updatedSwap.id ? updatedSwap : s));
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("alpro_official_swaps", JSON.stringify(updated));
+        } catch (err) {}
+      }
+      return updated;
+    });
+    void upsertShiftSwapToDb(updatedSwap);
+    setEditingSwap(null);
   };
 
   return (
@@ -3347,17 +3367,23 @@ export default function AssistantDashboard() {
                         <label className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-neutral-300 font-bold">
                           Nama Lengkap &amp; Kode Asprak
                         </label>
-                        <select
-                          value={requesterCode}
-                          onChange={(e) => setRequesterCode(e.target.value)}
-                          className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-purple-500/30 cursor-pointer shadow-2xs"
-                        >
-                          {ALPRO_ASSISTANTS.map((asst) => (
-                            <option key={`req-${asst.code}`} value={asst.code}>
-                              [{asst.code}] {asst.name} — {asst.position}
-                            </option>
-                          ))}
-                        </select>
+                        {isUserAdmin ? (
+                          <select
+                            value={requesterCode}
+                            onChange={(e) => setRequesterCode(e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-purple-500/30 cursor-pointer shadow-2xs"
+                          >
+                            {ALPRO_ASSISTANTS.map((asst) => (
+                              <option key={`req-${asst.code}`} value={asst.code}>
+                                [{asst.code}] {asst.name} — {asst.position}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-mono font-semibold">
+                            [{currentAssistantProfile.code}] {currentAssistantProfile.name} — {currentAssistantProfile.position}
+                          </div>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3475,17 +3501,23 @@ export default function AssistantDashboard() {
                         <label className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-neutral-300 font-bold">
                           Nama Lengkap &amp; Kode Asprak Pemberi Hibah
                         </label>
-                        <select
-                          value={requesterCode}
-                          onChange={(e) => setRequesterCode(e.target.value)}
-                          className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer shadow-2xs"
-                        >
-                          {ALPRO_ASSISTANTS.map((asst) => (
-                            <option key={`hibah-req-${asst.code}`} value={asst.code}>
-                              [{asst.code}] {asst.name} — {asst.position}
-                            </option>
-                          ))}
-                        </select>
+                        {isUserAdmin ? (
+                          <select
+                            value={requesterCode}
+                            onChange={(e) => setRequesterCode(e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer shadow-2xs"
+                          >
+                            {ALPRO_ASSISTANTS.map((asst) => (
+                              <option key={`hibah-req-${asst.code}`} value={asst.code}>
+                                [{asst.code}] {asst.name} — {asst.position}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-mono font-semibold">
+                            [{currentAssistantProfile.code}] {currentAssistantProfile.name} — {currentAssistantProfile.position}
+                          </div>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
@@ -3831,8 +3863,8 @@ export default function AssistantDashboard() {
                                 <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
                                   REJECT
                                 </th>
-                                <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
-                                  Hapus
+                                <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[80px]">
+                                  Edit / Hapus
                                 </th>
                               </>
                             )}
@@ -4039,16 +4071,26 @@ export default function AssistantDashboard() {
                                 </button>
                               </td>
 
-                              {/* 5. Kolom Hapus */}
+                              {/* 5. Kolom Edit / Hapus */}
                               <td className="py-3 px-2 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSwap(row.id)}
-                                  title="Hapus catatan pertukaran / hibah"
-                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingSwap(row)}
+                                    title="Edit seluruh rincian pertukaran / hibah"
+                                    className="p-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 transition-colors cursor-pointer"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSwap(row.id)}
+                                    title="Hapus catatan pertukaran / hibah"
+                                    className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
                               </td>
                             </>
                           )}
@@ -4063,6 +4105,12 @@ export default function AssistantDashboard() {
             );
           })()}
             </div>
+
+            <EditSwapModal
+              swap={editingSwap}
+              onClose={() => setEditingSwap(null)}
+              onSave={handleSaveEditedSwap}
+            />
 
             {/* MODAL POPUP PREVIEW BUKTI HIBAH SHIFT */}
             {activeProofModal && (

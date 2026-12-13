@@ -16,12 +16,15 @@ import {
   Info,
   XCircle,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { DashboardSidebar } from "@/components/aureo/dashboard-sidebar";
+import { EditSwapModal } from "@/components/aureo/edit-swap-modal";
 import {
   ALPRO_ASSISTANTS,
   getAssistantByCode,
+  getAssistantAccessLevel,
   isComplianceAndIntegrity,
 } from "@/data/assistants-roster";
 import { ALPRO_15_SHIFTS } from "@/data/alpro-schedule-plotting";
@@ -56,12 +59,16 @@ export const INITIAL_OFFICIAL_SWAPS: OfficialSwapItem[] = [];
 export default function SwapEngineDashboard() {
   const [sessionUser, setSessionUser] = useState<string>("MACY");
   const isKomdis = isComplianceAndIntegrity(sessionUser);
+  const accessLevel = getAssistantAccessLevel(sessionUser);
+  const isAdminUser = accessLevel === "SUPER_ADMIN" || accessLevel === "ADMIN" || isKomdis;
+  const currentAsstProfile = getAssistantByCode(sessionUser) || ALPRO_ASSISTANTS[0];
   const [swaps, setSwaps] = useState<OfficialSwapItem[]>(INITIAL_OFFICIAL_SWAPS);
   const [swapType, setSwapType] = useState<"SWAP" | "HIBAH">("SWAP");
   const [swapModul, setSwapModul] = useState<1 | 2 | 3>(1);
   const [swapFilterModul, setSwapFilterModul] = useState<"ALL" | 1 | 2 | 3>("ALL");
   const [swapFilterStatus, setSwapFilterStatus] = useState<"ALL" | "APPROVED" | "PENDING" | "REJECTED">("ALL");
-  const [requesterCode, setRequesterCode] = useState("MJFA");
+  const [requesterCode, setRequesterCode] = useState("MACY");
+  const [editingSwap, setEditingSwap] = useState<OfficialSwapItem | null>(null);
   const [shiftSourceNum, setShiftSourceNum] = useState<number>(6);
   const [shiftTargetNum, setShiftTargetNum] = useState<number>(15);
   const [replacementCode, setReplacementCode] = useState("MAYR");
@@ -79,7 +86,9 @@ export default function SwapEngineDashboard() {
       for (const c of rawCookies) {
         const [k, v] = c.split("=");
         if (k === "mock_session" && v) {
-          setSessionUser(decodeURIComponent(v));
+          const code = decodeURIComponent(v);
+          setSessionUser(code);
+          setRequesterCode(code);
           break;
         }
       }
@@ -135,7 +144,8 @@ export default function SwapEngineDashboard() {
     if (!replacementCode || !shiftSourceNum) return;
     if (swapType === "SWAP" && !shiftTargetNum) return;
 
-    const reqObj = getAssistantByCode(requesterCode);
+    const effectiveReq = isAdminUser ? requesterCode : sessionUser;
+    const reqObj = getAssistantByCode(effectiveReq);
     const repObj = getAssistantByCode(replacementCode);
     const isHibah = swapType === "HIBAH";
 
@@ -224,6 +234,21 @@ export default function SwapEngineDashboard() {
       return updated;
     });
     void deleteShiftSwapFromDb(id);
+  };
+
+  const handleSaveEditedSwap = (updatedSwap: OfficialSwapItem) => {
+    if (!isAdminUser) return;
+    setSwaps((prev) => {
+      const updated = prev.map((s) => (s.id === updatedSwap.id ? updatedSwap : s));
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("alpro_official_swaps", JSON.stringify(updated));
+        } catch (err) {}
+      }
+      return updated;
+    });
+    void upsertShiftSwapToDb(updatedSwap);
+    setEditingSwap(null);
   };
 
   return (
@@ -369,17 +394,23 @@ export default function SwapEngineDashboard() {
                     <label className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-neutral-300 font-bold">
                       Nama Lengkap &amp; Kode Asprak
                     </label>
-                    <select
-                      value={requesterCode}
-                      onChange={(e) => setRequesterCode(e.target.value)}
-                      className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-purple-500/30 cursor-pointer shadow-2xs"
-                    >
-                      {ALPRO_ASSISTANTS.map((asst) => (
-                        <option key={`swap-req-${asst.code}`} value={asst.code}>
-                          [{asst.code}] {asst.name} — {asst.position}
-                        </option>
-                      ))}
-                    </select>
+                    {isAdminUser ? (
+                      <select
+                        value={requesterCode}
+                        onChange={(e) => setRequesterCode(e.target.value)}
+                        className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-purple-500/30 cursor-pointer shadow-2xs"
+                      >
+                        {ALPRO_ASSISTANTS.map((asst) => (
+                          <option key={`swap-req-${asst.code}`} value={asst.code}>
+                            [{asst.code}] {asst.name} — {asst.position}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-mono font-semibold">
+                        [{currentAsstProfile.code}] {currentAsstProfile.name} — {currentAsstProfile.position}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -497,17 +528,23 @@ export default function SwapEngineDashboard() {
                     <label className="text-[10px] font-mono uppercase tracking-wider text-slate-600 dark:text-neutral-300 font-bold">
                       Nama Lengkap &amp; Kode Asprak Pemberi Hibah
                     </label>
-                    <select
-                      value={requesterCode}
-                      onChange={(e) => setRequesterCode(e.target.value)}
-                      className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer shadow-2xs"
-                    >
-                      {ALPRO_ASSISTANTS.map((asst) => (
-                        <option key={`hibah-req-${asst.code}`} value={asst.code}>
-                          [{asst.code}] {asst.name} — {asst.position}
-                        </option>
-                      ))}
-                    </select>
+                    {isAdminUser ? (
+                      <select
+                        value={requesterCode}
+                        onChange={(e) => setRequesterCode(e.target.value)}
+                        className="w-full bg-white dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer shadow-2xs"
+                      >
+                        {ALPRO_ASSISTANTS.map((asst) => (
+                          <option key={`hibah-req-${asst.code}`} value={asst.code}>
+                            [{asst.code}] {asst.name} — {asst.position}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-mono font-semibold">
+                        [{currentAsstProfile.code}] {currentAsstProfile.name} — {currentAsstProfile.position}
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -851,8 +888,8 @@ export default function SwapEngineDashboard() {
                       <th className="bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border-r border-slate-300 dark:border-neutral-700 py-2 px-2.5 font-bold text-xs text-center whitespace-nowrap min-w-[75px]">
                         REJECT
                       </th>
-                      <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[50px]">
-                        Hapus
+                      <th className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 py-2 px-2 font-semibold text-xs text-center whitespace-nowrap min-w-[80px]">
+                        Edit / Hapus
                       </th>
                     </>
                   )}
@@ -1059,16 +1096,26 @@ export default function SwapEngineDashboard() {
                             </button>
                           </td>
 
-                          {/* 5. Kolom Hapus */}
+                          {/* 5. Kolom Edit / Hapus */}
                           <td className="py-3 px-2 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSwap(row.id)}
-                              title="Hapus catatan pertukaran / hibah"
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingSwap(row)}
+                                title="Edit seluruh rincian pertukaran / hibah"
+                                className="p-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 transition-colors cursor-pointer"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSwap(row.id)}
+                                title="Hapus catatan pertukaran / hibah"
+                                className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
                           </td>
                         </>
                       )}
@@ -1083,6 +1130,12 @@ export default function SwapEngineDashboard() {
             );
           })()}
         </div>
+
+        <EditSwapModal
+          swap={editingSwap}
+          onClose={() => setEditingSwap(null)}
+          onSave={handleSaveEditedSwap}
+        />
 
         {/* MODAL POPUP PREVIEW BUKTI HIBAH SHIFT */}
         {activeProofModal && (
