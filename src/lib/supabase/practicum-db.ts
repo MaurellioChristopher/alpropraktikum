@@ -38,6 +38,74 @@ export async function fetchAsprakAttendanceFromDb() {
   }
 }
 
+export interface DbWriteResult {
+  ok: boolean;
+  error?: string;
+}
+
+function formatSupabaseError(err: unknown): string {
+  const raw =
+    typeof err === "string"
+      ? err
+      : err && typeof err === "object" && "message" in err
+        ? String((err as { message?: unknown }).message || "")
+        : "Gagal terhubung ke Supabase.";
+  if (raw.includes("526") || raw.includes("hibernation-pool") || raw.includes("Invalid SSL certificate")) {
+    return "Project Supabase sedang paused/hibernasi (Error 526). Klik 'Restore project' di Supabase Dashboard.";
+  }
+  if (raw.includes("<!DOCTYPE html>")) {
+    return "Server Supabase tidak merespons (HTML error). Periksa status project Supabase.";
+  }
+  return raw || "Gagal menyimpan ke Supabase.";
+}
+
+export async function insertAsprakAttendanceWithStatus(record: {
+  id: string;
+  assistantCode: string;
+  assistantName: string;
+  assistantRole: string;
+  division: string;
+  shiftNumber: number;
+  className: string;
+  shiftTime: string;
+  timestamp: string;
+  photoUrl: string;
+  status: string;
+  notes: string;
+  verifiedBySystem?: boolean;
+}): Promise<DbWriteResult> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Konfigurasi Supabase (.env) belum aktif." };
+  }
+  try {
+    const supabase = createClient();
+    const { error } = await supabase.from("asprak_attendance").upsert(
+      {
+        id: record.id,
+        assistant_code: record.assistantCode,
+        assistant_name: record.assistantName,
+        assistant_role: record.assistantRole,
+        division: record.division,
+        shift_number: record.shiftNumber,
+        class_name: record.className,
+        shift_time: record.shiftTime,
+        timestamp_label: record.timestamp,
+        photo_url: record.photoUrl,
+        status: record.status,
+        notes: record.notes,
+        verified_by_system: record.verifiedBySystem ?? true,
+      },
+      { onConflict: "id" }
+    );
+    if (error) {
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: formatSupabaseError(err) };
+  }
+}
+
 export async function insertAsprakAttendanceToDb(record: {
   id: string;
   assistantCode: string;
@@ -53,28 +121,8 @@ export async function insertAsprakAttendanceToDb(record: {
   notes: string;
   verifiedBySystem?: boolean;
 }) {
-  if (!isSupabaseConfigured()) return false;
-  try {
-    const supabase = createClient();
-    const { error } = await supabase.from("asprak_attendance").insert({
-      id: record.id,
-      assistant_code: record.assistantCode,
-      assistant_name: record.assistantName,
-      assistant_role: record.assistantRole,
-      division: record.division,
-      shift_number: record.shiftNumber,
-      class_name: record.className,
-      shift_time: record.shiftTime,
-      timestamp_label: record.timestamp,
-      photo_url: record.photoUrl,
-      status: record.status,
-      notes: record.notes,
-      verified_by_system: record.verifiedBySystem ?? true,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  const res = await insertAsprakAttendanceWithStatus(record);
+  return res.ok;
 }
 
 export async function deleteAsprakAttendanceFromDb(id: string) {
@@ -186,14 +234,16 @@ export async function fetchLabDocumentationFromDb(shiftNumber: number) {
   }
 }
 
-export async function upsertLabDocumentationToDb(
+export async function upsertLabDocumentationWithStatus(
   shiftNumber: number,
   phase: "sebelum" | "sedang" | "sesudah",
   notes: string,
   photos: { id: string; url: string; time: string; note: string }[],
   updatedBy = ""
-) {
-  if (!isSupabaseConfigured()) return false;
+): Promise<DbWriteResult> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Konfigurasi Supabase (.env) belum aktif." };
+  }
   try {
     const supabase = createClient();
     const { error } = await supabase.from("lab_documentation").upsert(
@@ -207,10 +257,24 @@ export async function upsertLabDocumentationToDb(
       },
       { onConflict: "shift_number,phase" }
     );
-    return !error;
-  } catch {
-    return false;
+    if (error) {
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: formatSupabaseError(err) };
   }
+}
+
+export async function upsertLabDocumentationToDb(
+  shiftNumber: number,
+  phase: "sebelum" | "sedang" | "sesudah",
+  notes: string,
+  photos: { id: string; url: string; time: string; note: string }[],
+  updatedBy = ""
+) {
+  const res = await upsertLabDocumentationWithStatus(shiftNumber, phase, notes, photos, updatedBy);
+  return res.ok;
 }
 
 export async function fetchShiftSwapsFromDb() {
@@ -373,5 +437,35 @@ export async function deleteCheatingReportFromDb(id: string) {
     return !error;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Subscribe to real-time Postgres changes across one or more practicum tables
+ * so updates from any assistant account (e.g. MACY -> DEVO) sync immediately.
+ */
+export function subscribePracticumTables(
+  tables: string[],
+  onChange: (table: string) => void
+): () => void {
+  if (!isSupabaseConfigured() || typeof window === "undefined") {
+    return () => {};
+  }
+  try {
+    const supabase = createClient();
+    const channel = supabase.channel(`practicum-sync-${tables.join("-")}-${Date.now()}`);
+    for (const table of tables) {
+      channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table },
+        () => onChange(table)
+      );
+    }
+    channel.subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  } catch {
+    return () => {};
   }
 }

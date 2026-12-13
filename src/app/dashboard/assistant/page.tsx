@@ -29,14 +29,16 @@ import {
   fetchStudentGradesFromDb,
   upsertStudentGradeToDb,
   fetchLabDocumentationFromDb,
-  upsertLabDocumentationToDb,
+  upsertLabDocumentationWithStatus,
   fetchShiftSwapsFromDb,
   upsertShiftSwapToDb,
   deleteShiftSwapFromDb,
   fetchCheatingReportsFromDb,
   upsertCheatingReportToDb,
   deleteCheatingReportFromDb,
+  subscribePracticumTables,
 } from "@/lib/supabase/practicum-db";
+import { compressDataUrl, compressImageFile } from "@/lib/image-compress";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import {
@@ -323,23 +325,31 @@ export default function AssistantDashboard() {
         });
       });
 
-      fetchCheatingReportsFromDb().then((dbReports) => {
-        if (dbReports && dbReports.length > 0) {
-          setCheatingReports(dbReports);
-          try {
-            localStorage.setItem("alpro_cheating_reports", JSON.stringify(dbReports));
-          } catch {}
-        }
-      });
+      const refreshSharedOps = () => {
+        fetchCheatingReportsFromDb().then((dbReports) => {
+          if (dbReports && dbReports.length > 0) {
+            setCheatingReports(dbReports);
+            try {
+              localStorage.setItem("alpro_cheating_reports", JSON.stringify(dbReports));
+            } catch {}
+          }
+        });
 
-      fetchShiftSwapsFromDb().then((dbSwaps) => {
-        if (dbSwaps && dbSwaps.length > 0) {
-          setSwaps(dbSwaps);
-          try {
-            localStorage.setItem("alpro_official_swaps", JSON.stringify(dbSwaps));
-          } catch {}
-        }
-      });
+        fetchShiftSwapsFromDb().then((dbSwaps) => {
+          if (dbSwaps && dbSwaps.length > 0) {
+            setSwaps(dbSwaps);
+            try {
+              localStorage.setItem("alpro_official_swaps", JSON.stringify(dbSwaps));
+            } catch {}
+          }
+        });
+      };
+
+      refreshSharedOps();
+      const unsubscribeOps = subscribePracticumTables(
+        ["shift_swaps", "cheating_reports"],
+        () => refreshSharedOps()
+      );
 
       const handlePop = () => {
         const params = new URLSearchParams(window.location.search);
@@ -353,7 +363,10 @@ export default function AssistantDashboard() {
         setActiveTab(initialTab);
         setTabHistory(["dashboard", initialTab]);
       }
-      return () => window.removeEventListener("popstate", handlePop);
+      return () => {
+        window.removeEventListener("popstate", handlePop);
+        unsubscribeOps();
+      };
     }
   }, []);
 
@@ -562,47 +575,66 @@ export default function AssistantDashboard() {
       },
     ],
   });
+  const [docSyncStatus, setDocSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
+  const [docSyncError, setDocSyncError] = useState<string | null>(null);
+
+  const saveDocPhaseToCloud = async (
+    shiftNumber: number,
+    phase: "sebelum" | "sedang" | "sesudah",
+    notesText: string,
+    photosList: { id: string; url: string; time: string; note: string }[]
+  ) => {
+    setDocSyncStatus("syncing");
+    const res = await upsertLabDocumentationWithStatus(
+      shiftNumber,
+      phase,
+      notesText,
+      photosList,
+      sessionUser
+    );
+    if (res.ok) {
+      setDocSyncStatus("synced");
+      setDocSyncError(null);
+    } else {
+      setDocSyncStatus("error");
+      setDocSyncError(res.error || "Gagal menyimpan dokumentasi ke Supabase.");
+    }
+  };
 
   // Helper untuk menambah foto dokumentasi
-  const handleAddDocPhoto = (file: File, phase: "sebelum" | "sedang" | "sesudah") => {
+  const handleAddDocPhoto = async (file: File, phase: "sebelum" | "sedang" | "sesudah") => {
     if (file.size > 10 * 1024 * 1024) {
       alert("Ukuran foto maksimal 10 MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      if (result) {
-        const now = new Date();
-        const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
-        const newPhoto = {
-          id: `photo-${Date.now()}`,
-          url: result,
-          time: timeStr,
-          note: `Dokumentasi ${phase} praktikum Shift ${docShiftNumber}`,
-        };
-        setDocPhotos((prev) => {
-          const nextList = [newPhoto, ...prev[phase]];
-          void upsertLabDocumentationToDb(docShiftNumber, phase, docNotes[phase], nextList, sessionUser);
-          return {
-            ...prev,
-            [phase]: nextList,
-          };
-        });
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 1080, 0.76);
+      const now = new Date();
+      const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
+      const newPhoto = {
+        id: `photo-${Date.now()}`,
+        url: compressed,
+        time: timeStr,
+        note: `Dokumentasi ${phase} praktikum Shift ${docShiftNumber}`,
+      };
+      const nextList = [newPhoto, ...docPhotos[phase]];
+      setDocPhotos((prev) => ({
+        ...prev,
+        [phase]: nextList,
+      }));
+      void saveDocPhaseToCloud(docShiftNumber, phase, docNotes[phase], nextList);
+    } catch {
+      alert("Gagal memproses foto dokumentasi.");
+    }
   };
 
   const handleDeleteDocPhoto = (phase: "sebelum" | "sedang" | "sesudah", photoId: string) => {
-    setDocPhotos((prev) => {
-      const nextList = prev[phase].filter((p) => p.id !== photoId);
-      void upsertLabDocumentationToDb(docShiftNumber, phase, docNotes[phase], nextList, sessionUser);
-      return {
-        ...prev,
-        [phase]: nextList,
-      };
-    });
+    const nextList = docPhotos[phase].filter((p) => p.id !== photoId);
+    setDocPhotos((prev) => ({
+      ...prev,
+      [phase]: nextList,
+    }));
+    void saveDocPhaseToCloud(docShiftNumber, phase, docNotes[phase], nextList);
   };
 
   const setDocVideoElement = (node: HTMLVideoElement | null) => {
@@ -665,26 +697,26 @@ export default function AssistantDashboard() {
     } else {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     }
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
-    const now = new Date();
-    const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
-    setDocPhotos((prev) => {
+    const rawDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    stopDocCamera();
+    void compressDataUrl(rawDataUrl, 1080, 0.76).then((compressed) => {
+      const now = new Date();
+      const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
       const nextList = [
         {
           id: `cam-${Date.now()}`,
-          url: dataUrl,
+          url: compressed,
           time: timeStr,
           note: `Dokumentasi ${docPhase} praktikum Shift ${docShiftNumber}`,
         },
-        ...prev[docPhase],
+        ...docPhotos[docPhase],
       ];
-      void upsertLabDocumentationToDb(docShiftNumber, docPhase, docNotes[docPhase], nextList, sessionUser);
-      return {
+      setDocPhotos((prev) => ({
         ...prev,
         [docPhase]: nextList,
-      };
+      }));
+      void saveDocPhaseToCloud(docShiftNumber, docPhase, docNotes[docPhase], nextList);
     });
-    stopDocCamera();
   };
 
   useEffect(() => {
@@ -694,25 +726,42 @@ export default function AssistantDashboard() {
   }, [activeTab]);
 
   useEffect(() => {
-    fetchLabDocumentationFromDb(docShiftNumber).then((docs) => {
-      if (!docs || docs.length === 0) return;
-      setDocNotes((prev) => {
-        const next = { ...prev };
-        for (const d of docs) {
-          if (d.notes) next[d.phase] = d.notes;
-        }
-        return next;
-      });
-      setDocPhotos((prev) => {
-        const next = { ...prev };
-        for (const d of docs) {
-          if (Array.isArray(d.photos) && d.photos.length > 0) {
-            next[d.phase] = d.photos;
-          }
-        }
-        return next;
-      });
+    let cancelled = false;
+    const syncLabDocFromCloud = async () => {
+      const docs = await fetchLabDocumentationFromDb(docShiftNumber);
+      if (cancelled) return;
+      if (!docs) {
+        setDocSyncStatus("error");
+        setDocSyncError("Tidak dapat terhubung ke Supabase. Cek status project Supabase.");
+        return;
+      }
+      setDocSyncStatus("synced");
+      setDocSyncError(null);
+      const nextNotes = { sebelum: "", sedang: "", sesudah: "" };
+      const nextPhotos: {
+        sebelum: { id: string; url: string; time: string; note: string }[];
+        sedang: { id: string; url: string; time: string; note: string }[];
+        sesudah: { id: string; url: string; time: string; note: string }[];
+      } = { sebelum: [], sedang: [], sesudah: [] };
+      for (const d of docs) {
+        nextNotes[d.phase] = d.notes || "";
+        nextPhotos[d.phase] = Array.isArray(d.photos) ? d.photos : [];
+      }
+      setDocNotes(nextNotes);
+      setDocPhotos(nextPhotos);
+    };
+
+    void syncLabDocFromCloud();
+    const unsubscribe = subscribePracticumTables(["lab_documentation"], () => {
+      void syncLabDocFromCloud();
     });
+    const onFocus = () => void syncLabDocFromCloud();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      window.removeEventListener("focus", onFocus);
+    };
   }, [docShiftNumber]);
 
   // Fungsi Sinkronisasi Nilai LMS
@@ -2447,8 +2496,30 @@ export default function AssistantDashboard() {
                     </option>
                   ))}
                 </select>
+
+                <span
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold border ${
+                    docSyncStatus === "error"
+                      ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300"
+                      : docSyncStatus === "syncing"
+                        ? "bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                        : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {docSyncStatus === "syncing"
+                    ? "Menyinkronkan..."
+                    : docSyncStatus === "error"
+                      ? "Offline / Gagal Cloud"
+                      : "Cloud Terhubung"}
+                </span>
               </div>
             </div>
+
+            {docSyncStatus === "error" && docSyncError && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 font-medium">
+                {docSyncError}
+              </div>
+            )}
 
             {/* 3 Section Selector Tabs: Sebelum, Sedang, Sesudah */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2534,12 +2605,11 @@ export default function AssistantDashboard() {
                       setDocNotes((prev) => ({ ...prev, [docPhase]: e.target.value }))
                     }
                     onBlur={(e) =>
-                      void upsertLabDocumentationToDb(
+                      void saveDocPhaseToCloud(
                         docShiftNumber,
                         docPhase,
                         e.target.value,
-                        docPhotos[docPhase],
-                        sessionUser
+                        docPhotos[docPhase]
                       )
                     }
                     className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/30"

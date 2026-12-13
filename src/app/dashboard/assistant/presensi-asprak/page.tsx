@@ -19,9 +19,11 @@ import {
 } from "@/data/alpro-schedule-plotting";
 import {
   fetchAsprakAttendanceFromDb,
-  insertAsprakAttendanceToDb,
+  insertAsprakAttendanceWithStatus,
   deleteAsprakAttendanceFromDb,
+  subscribePracticumTables,
 } from "@/lib/supabase/practicum-db";
+import { compressDataUrl, compressImageFile } from "@/lib/image-compress";
 import {
   Camera,
   SwitchCamera,
@@ -253,6 +255,8 @@ export default function PresensiAsprakPage() {
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState<boolean>(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
   // Modal for Viewing Photo Details & Admin Delete Confirmation
   const [activePhotoModal, setActivePhotoModal] = useState<AttendanceRecord | null>(null);
@@ -306,19 +310,38 @@ export default function PresensiAsprakPage() {
         console.warn("Could not load attendance from localStorage", err);
       }
 
-      // Sinkronkan dengan database Supabase
-      fetchAsprakAttendanceFromDb().then((dbLogs) => {
-        if (dbLogs && dbLogs.length > 0) {
-          const cleanedDb = dbLogs.map((rec: any) => ({
-            ...rec,
-            assistantRole: sanitizeRoleLabel(rec.assistantRole),
-          }));
-          setAttendanceLogs(cleanedDb);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedDb));
-          } catch {}
+      // Sinkronkan dengan database Supabase (termasuk Realtime & window focus)
+      const syncFromCloud = async () => {
+        const dbLogs = await fetchAsprakAttendanceFromDb();
+        if (dbLogs) {
+          setCloudSyncStatus("synced");
+          setCloudSyncError(null);
+          if (dbLogs.length > 0) {
+            const cleanedDb = dbLogs.map((rec: any) => ({
+              ...rec,
+              assistantRole: sanitizeRoleLabel(rec.assistantRole),
+            }));
+            setAttendanceLogs(cleanedDb);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedDb));
+            } catch {}
+          }
+        } else {
+          setCloudSyncStatus("error");
+          setCloudSyncError("Tidak dapat terhubung ke Supabase. Data sementara hanya tersimpan di browser ini.");
         }
+      };
+
+      void syncFromCloud();
+      const unsubscribe = subscribePracticumTables(["asprak_attendance"], () => {
+        void syncFromCloud();
       });
+      const onFocus = () => void syncFromCloud();
+      window.addEventListener("focus", onFocus);
+      return () => {
+        unsubscribe();
+        window.removeEventListener("focus", onFocus);
+      };
     }
   }, []);
 
@@ -480,10 +503,12 @@ export default function PresensiAsprakPage() {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         }
 
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
-        setCapturedImage(dataUrl);
-        setUploadedFileName("Foto Presensi.jpg");
-        setUploadedFileSize("Kamera Langsung");
+        const rawDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        void compressDataUrl(rawDataUrl, 1080, 0.76).then((compressed) => {
+          setCapturedImage(compressed);
+          setUploadedFileName("Foto Presensi.jpg");
+          setUploadedFileSize("Kamera Langsung (Terkompresi)");
+        });
         stopCamera();
       }
       setIsCapturing(false);
@@ -491,7 +516,7 @@ export default function PresensiAsprakPage() {
   };
 
   // Process image file from upload or drop
-  const handleFileProcess = (file: File) => {
+  const handleFileProcess = async (file: File) => {
     if (!file.type.startsWith("image/")) {
       alert("Format file tidak didukung. Harap unggah file foto (JPG, PNG, atau WEBP).");
       return;
@@ -499,12 +524,13 @@ export default function PresensiAsprakPage() {
     const sizeInMB = (file.size / (1024 * 1024)).toFixed(1);
     setUploadedFileName(file.name);
     setUploadedFileSize(`${sizeInMB} MB`);
-    const reader = new FileReader();
-    reader.onload = (uploadEvent) => {
-      setCapturedImage(uploadEvent.target?.result as string);
+    try {
+      const compressed = await compressImageFile(file, 1080, 0.76);
+      setCapturedImage(compressed);
       stopCamera();
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      alert("Gagal memproses file foto. Coba pilih ulang foto.");
+    }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -560,7 +586,7 @@ export default function PresensiAsprakPage() {
   };
 
   // Submit attendance record
-  const handleSubmitAttendance = (e: React.FormEvent) => {
+  const handleSubmitAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!capturedImage) {
       alert("Harap unggah atau ambil foto bukti kehadiran sebelum mengirim presensi!");
@@ -605,7 +631,15 @@ export default function PresensiAsprakPage() {
       }
     }
 
-    void insertAsprakAttendanceToDb(newRecord);
+    setCloudSyncStatus("syncing");
+    const dbRes = await insertAsprakAttendanceWithStatus(newRecord);
+    if (dbRes.ok) {
+      setCloudSyncStatus("synced");
+      setCloudSyncError(null);
+    } else {
+      setCloudSyncStatus("error");
+      setCloudSyncError(dbRes.error || "Gagal menyimpan presensi ke Supabase.");
+    }
     setIsSubmittedSuccess(true);
   };
 
@@ -1033,16 +1067,48 @@ export default function PresensiAsprakPage() {
                   </button>
                 </form>
 
-                {/* Success Alert */}
+                {/* Success / Sync Alert */}
                 {isSubmittedSuccess && (
-                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-2.5">
-                    <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div
+                    className={`p-3.5 rounded-xl border flex items-start gap-2.5 ${
+                      cloudSyncStatus === "error"
+                        ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60"
+                        : "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60"
+                    }`}
+                  >
+                    {cloudSyncStatus === "error" ? (
+                      <AlertCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    )}
                     <div className="space-y-1 text-xs">
-                      <div className="font-semibold text-emerald-900 dark:text-emerald-200">
-                        Presensi Berhasil Dicatat
+                      <div
+                        className={`font-semibold ${
+                          cloudSyncStatus === "error"
+                            ? "text-amber-900 dark:text-amber-200"
+                            : "text-emerald-900 dark:text-emerald-200"
+                        }`}
+                      >
+                        {cloudSyncStatus === "syncing"
+                          ? "Menyinkronkan Presensi ke Server..."
+                          : cloudSyncStatus === "error"
+                            ? "Tersimpan Lokal, Gagal Sinkron ke Cloud"
+                            : "Presensi Berhasil Dicatat & Tersinkron"}
                       </div>
-                      <p className="text-emerald-700 dark:text-emerald-300 leading-relaxed text-[11px]">
-                        Presensi <strong>{selectedAssistant.name}</strong> pada Shift {selectedShiftNumber} ({selectedShift.className}) telah tersimpan.
+                      <p
+                        className={`leading-relaxed text-[11px] ${
+                          cloudSyncStatus === "error"
+                            ? "text-amber-800 dark:text-amber-300"
+                            : "text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {cloudSyncStatus === "error" ? (
+                          <>{cloudSyncError}</>
+                        ) : (
+                          <>
+                            Presensi <strong>{selectedAssistant.name}</strong> pada Shift {selectedShiftNumber} ({selectedShift.className}) telah tersimpan ke database dan dapat dilihat oleh akun lain.
+                          </>
+                        )}
                       </p>
                       <button
                         type="button"
