@@ -1659,7 +1659,7 @@ export default function AssistantDashboard() {
                     {
                       initial: "EDM",
                       name: "Dr. Ir. Husni Thamrin, S.T., M.T.",
-                      classRange: "Pembina Lab EDM • Ruang Riset Lt. 3",
+                      classRange: "Pembina Lab EDM • Gedung Pasca Sarjana Lt. 3",
                       phone: "6281234567805",
                     },
                   ].map((d, idx) => (
@@ -4767,7 +4767,7 @@ export default function AssistantDashboard() {
                       <span>Penugasan Laboratorium</span>
                     </div>
                     <div className="text-slate-800 dark:text-slate-200">
-                      Enterprise Data Management (EDM) Laboratory, Gedung Laboratorium Terpadu Lt. 3, Telkom University
+                      Praktikum Algoritma &amp; Pemrograman: Ruang R1, TULT Lt. 8 • Lab EDM: Gedung Pasca Sarjana Lt. 3, Telkom University
                     </div>
                   </div>
                 </div>
