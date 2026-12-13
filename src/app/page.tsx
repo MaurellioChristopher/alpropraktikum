@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { LoginForm } from "@/components/aureo/login-console";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function Home() {
   return (
@@ -72,13 +71,6 @@ export default function Home() {
           <span className="font-extrabold text-base text-[#1E1B4B] dark:text-white tracking-tight">
             edm-alpro<span className="inline-block w-1.5 h-1.5 rounded-full bg-purple-600 mb-1 ml-0.5" />
           </span>
-        </div>
-
-        {/* Theme Toggle */}
-        <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30">
-          <div className="bg-slate-100 dark:bg-white/10 border border-slate-200/70 dark:border-white/10 rounded-full p-1 shadow-xs">
-            <ThemeToggle />
-          </div>
         </div>
 
         {/* Login Form */}

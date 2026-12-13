@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Menu,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { getAssistantByCode } from "@/data/assistants-roster";
 
 interface DashboardHeaderProps {
@@ -126,11 +125,6 @@ export function DashboardHeader({
               </span>
             )}
           </button>
-        </div>
-
-        {/* Theme Toggle */}
-        <div className="bg-white dark:bg-[#120824] border border-slate-200/80 dark:border-purple-900/40 rounded-full p-0.5 sm:p-1 shadow-xs shrink-0">
-          <ThemeToggle />
         </div>
 
         {/* User Pill matching Image 1: Avatar Initial + Name */}

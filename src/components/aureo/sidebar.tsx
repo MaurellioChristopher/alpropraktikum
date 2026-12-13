@@ -7,9 +7,7 @@ import {
   CalendarCheck, 
   FileSpreadsheet, 
   ArrowLeftRight, 
-  LogOut,
-  Moon,
-  Sun
+  LogOut
 } from "lucide-react";
 import { logoutAction } from "@/app/(auth)/actions/auth";
 
@@ -67,9 +65,6 @@ export function AureoSidebar() {
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <span className="text-[10px] font-mono uppercase text-[var(--color-steel)]">DB Connected</span>
           </div>
-          <button className="text-[var(--color-steel)] hover:text-white transition-colors">
-            <Moon size={14} />
-          </button>
         </div>
         
         <div className="bg-[#12091F] rounded-[6px] p-3 border border-[#27272A] flex flex-col gap-3">
