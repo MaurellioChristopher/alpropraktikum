@@ -1636,34 +1636,28 @@ export default function AssistantDashboard() {
                 <div className="space-y-2.5">
                   {[
                     {
-                      initial: "SFC",
-                      name: "Safara Cathasa Riverinda Rijadi, S.T., M.T.",
-                      classRange: "Koordinator Dosen ALPRO • SI-50-01 s.d. SI-50-INT",
-                      phone: "6281234567801",
+                      initial: "MRT",
+                      name: "Murahartawaty, S.T., M.T., Ph.D.",
+                      classRange: "Pembina EDM Laboratory • Gedung Pasca Sarjana Lt. 3",
+                      phone: "6281321275145",
                     },
                     {
-                      initial: "VRT",
-                      name: "Elvira Lailatuth Thohiroh, S.Kom., M.Kom.",
-                      classRange: "Dosen Pengampu • SI-50-02, SI-50-03, SI-50-04",
-                      phone: "6281234567802",
+                      initial: "DTP",
+                      name: "Dita Pramesti, S.Si., M.Si.",
+                      classRange: "Wakil Pembina EDM Laboratory",
+                      phone: "628562034532",
                     },
                     {
-                      initial: "IFI",
-                      name: "Mifta Ardianti, S.T., M.Kom.",
-                      classRange: "Dosen Pengampu • SI-50-05, SI-50-06",
-                      phone: "6281234567803",
+                      initial: "ONP",
+                      name: "Dr. Oktariani Nurul Pratiwi, S.Kom., M.T.",
+                      classRange: "Dosen EDM",
+                      phone: "6282121935060",
                     },
                     {
-                      initial: "NAS",
-                      name: "Nia Ambarsari, S.Si., M.T.",
-                      classRange: "Dosen Pengampu • SI-50-07, SI-50-08",
-                      phone: "6281234567804",
-                    },
-                    {
-                      initial: "EDM",
-                      name: "Dr. Ir. Husni Thamrin, S.T., M.T.",
-                      classRange: "Pembina Lab EDM • Gedung Pasca Sarjana Lt. 3",
-                      phone: "6281234567805",
+                      initial: "ALM",
+                      name: "Andikanajmi Levi Maheswara",
+                      classRange: "Koordinator Asisten EDM Laboratory",
+                      phone: "628567867747",
                     },
                   ].map((d, idx) => (
                     <div
