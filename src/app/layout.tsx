@@ -50,7 +50,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${poppins.variable} ${jetbrainsMono.variable} h-full antialiased font-sans`}
     >
-      <body className="min-h-full flex flex-col bg-[#F8FAFC] dark:bg-[#070312] text-black dark:text-white font-sans selection:bg-purple-600 selection:text-white transition-colors duration-300">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col bg-[#F8FAFC] text-black font-sans selection:bg-purple-600 selection:text-white transition-colors duration-300"
+      >
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
