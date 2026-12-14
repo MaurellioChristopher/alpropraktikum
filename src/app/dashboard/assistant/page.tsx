@@ -225,55 +225,89 @@ export default function AssistantDashboard() {
       } catch (e) {}
 
       // Sinkronkan Penilaian, Laporan Kecurangan, dan Pertukaran Shift dari Supabase
-      fetchStudentGradesFromDb().then((rows) => {
-        if (!rows || rows.length === 0) return;
-        setGradesByClass((prev) => {
-          const next = { ...prev };
-          for (const r of rows.filter((x) => x.modul === 1)) {
-            const list = [...(next[r.classCode] || getStudentsByClass(r.classCode, false))];
-            const i = list.findIndex((s) => s.nim === r.nim);
-            if (i >= 0) {
-              list[i] = {
-                ...list[i],
-                enrollLms: r.enrollLms ?? list[i].enrollLms,
-                absensi: r.absensi ?? list[i].absensi,
-                warmingUp: r.warmingUp || list[i].warmingUp,
-                preTest: r.preTest || list[i].preTest,
-                practice: r.practice || list[i].practice,
-                jurnal: r.jurnal || list[i].jurnal,
-                postTest: r.postTest || list[i].postTest,
-                abnormalStatus: r.abnormalStatus ?? list[i].abnormalStatus,
-              };
-              next[r.classCode] = list;
-            }
-          }
-          return next;
-        });
+      try {
+        const savedAttendance = localStorage.getItem("EDM_STUDENT_ATTENDANCE_v1");
+        if (savedAttendance) {
+          setAttendance(JSON.parse(savedAttendance));
+        }
+      } catch {}
 
-        setGradesByModul((prev) => {
-          const next = { 2: { ...prev[2] }, 3: { ...prev[3] } };
-          for (const r of rows.filter((x) => x.modul === 2 || x.modul === 3)) {
-            const m = r.modul as 2 | 3;
-            const list = [...(next[m][r.classCode] || getStudentsByClass(r.classCode, true))];
-            const i = list.findIndex((s) => s.nim === r.nim);
-            if (i >= 0) {
-              list[i] = {
-                ...list[i],
-                enrollLms: r.enrollLms ?? list[i].enrollLms,
-                absensi: r.absensi ?? list[i].absensi,
-                warmingUp: r.warmingUp,
-                preTest: r.preTest,
-                practice: r.practice,
-                jurnal: r.jurnal,
-                postTest: r.postTest,
-                abnormalStatus: r.abnormalStatus ?? "",
-              };
-              next[m][r.classCode] = list;
+      const syncStudentGradesAndAttendance = () => {
+        fetchStudentGradesFromDb().then((rows) => {
+          if (!rows || rows.length === 0) return;
+
+          const attFromDb: Record<string, "Hadir" | "Terlambat" | "Izin" | "Sakit" | "Alpa"> = {};
+          for (const r of rows.filter((x) => x.modul === 1)) {
+            if (
+              r.absensi === "Hadir" ||
+              r.absensi === "Terlambat" ||
+              r.absensi === "Izin" ||
+              r.absensi === "Sakit" ||
+              r.absensi === "Alpa"
+            ) {
+              attFromDb[r.nim] = r.absensi;
             }
           }
-          return next;
+          if (Object.keys(attFromDb).length > 0) {
+            setAttendance((prev) => {
+              const merged = { ...prev, ...attFromDb };
+              try {
+                localStorage.setItem("EDM_STUDENT_ATTENDANCE_v1", JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          }
+
+          setGradesByClass((prev) => {
+            const next = { ...prev };
+            for (const r of rows.filter((x) => x.modul === 1)) {
+              const list = [...(next[r.classCode] || getStudentsByClass(r.classCode, false))];
+              const i = list.findIndex((s) => s.nim === r.nim);
+              if (i >= 0) {
+                list[i] = {
+                  ...list[i],
+                  enrollLms: r.enrollLms ?? list[i].enrollLms,
+                  absensi: r.absensi ?? list[i].absensi,
+                  warmingUp: r.warmingUp || list[i].warmingUp,
+                  preTest: r.preTest || list[i].preTest,
+                  practice: r.practice || list[i].practice,
+                  jurnal: r.jurnal || list[i].jurnal,
+                  postTest: r.postTest || list[i].postTest,
+                  abnormalStatus: r.abnormalStatus ?? list[i].abnormalStatus,
+                };
+                next[r.classCode] = list;
+              }
+            }
+            return next;
+          });
+
+          setGradesByModul((prev) => {
+            const next = { 2: { ...prev[2] }, 3: { ...prev[3] } };
+            for (const r of rows.filter((x) => x.modul === 2 || x.modul === 3)) {
+              const m = r.modul as 2 | 3;
+              const list = [...(next[m][r.classCode] || getStudentsByClass(r.classCode, true))];
+              const i = list.findIndex((s) => s.nim === r.nim);
+              if (i >= 0) {
+                list[i] = {
+                  ...list[i],
+                  enrollLms: r.enrollLms ?? list[i].enrollLms,
+                  absensi: r.absensi ?? list[i].absensi,
+                  warmingUp: r.warmingUp,
+                  preTest: r.preTest,
+                  practice: r.practice,
+                  jurnal: r.jurnal,
+                  postTest: r.postTest,
+                  abnormalStatus: r.abnormalStatus ?? "",
+                };
+                next[m][r.classCode] = list;
+              }
+            }
+            return next;
+          });
         });
-      });
+      };
+
+      syncStudentGradesAndAttendance();
 
       const refreshSharedOps = () => {
         fetchCheatingReportsFromDb().then((dbReports) => {
@@ -297,8 +331,14 @@ export default function AssistantDashboard() {
 
       refreshSharedOps();
       const unsubscribeOps = subscribePracticumTables(
-        ["shift_swaps", "cheating_reports"],
-        () => refreshSharedOps()
+        ["shift_swaps", "cheating_reports", "student_grades"],
+        (table) => {
+          if (table === "student_grades") {
+            syncStudentGradesAndAttendance();
+          } else {
+            refreshSharedOps();
+          }
+        }
       );
 
       const handlePop = () => {
@@ -885,7 +925,48 @@ export default function AssistantDashboard() {
   const selectedClass = SI50_CLASSES.find((c) => c.code === selectedClassCode) || SI50_CLASSES[0];
 
   const handleAttendanceChange = (nim: string, status: "Hadir" | "Terlambat" | "Izin" | "Sakit" | "Alpa") => {
-    setAttendance((prev) => ({ ...prev, [nim]: status }));
+    setAttendance((prev) => {
+      const next = { ...prev, [nim]: status };
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("EDM_STUDENT_ATTENDANCE_v1", JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+
+    setGradesByClass((prev) => {
+      const copy = [...(prev[selectedClassCode] || getStudentsByClass(selectedClassCode, false))];
+      const idx = copy.findIndex((s) => s.nim === nim);
+      if (idx >= 0) {
+        copy[idx] = { ...copy[idx], absensi: status };
+        void upsertStudentGradeToDb({ modul: 1, classCode: selectedClassCode, ...copy[idx] }, sessionUser);
+      } else {
+        const baseStudent = (MOODLE_STUDENTS_BY_CLASS[selectedClassCode] || []).find((s) => s.nim === nim);
+        if (baseStudent) {
+          void upsertStudentGradeToDb(
+            {
+              modul: 1,
+              classCode: selectedClassCode,
+              nim: baseStudent.nim,
+              name: baseStudent.name,
+              assistantCode: (baseStudent as any).assistantCode,
+              group: (baseStudent as any).group,
+              enrollLms: (baseStudent as any).enrollLms || "SUDAH",
+              absensi: status,
+              warmingUp: baseStudent.warmingUp !== null ? String(baseStudent.warmingUp) : "",
+              preTest: baseStudent.preTest !== null ? String(baseStudent.preTest) : "",
+              practice: baseStudent.practice !== null ? String(baseStudent.practice) : "",
+              jurnal: baseStudent.jurnal !== null ? String(baseStudent.jurnal) : "",
+              postTest: baseStudent.postTest !== null ? String(baseStudent.postTest) : "",
+              abnormalStatus: "",
+            },
+            sessionUser
+          );
+        }
+      }
+      return { ...prev, [selectedClassCode]: copy };
+    });
   };
 
   const getActiveModuleGrades = (classCode: string, modul: 1 | 2 | 3 = selectedGradeModul): StudentGradeRow[] => {
