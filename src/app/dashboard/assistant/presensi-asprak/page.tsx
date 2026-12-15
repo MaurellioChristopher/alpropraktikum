@@ -109,7 +109,13 @@ export default function PresensiAsprakPage() {
   const [activeMainTab, setActiveMainTab] = useState<"formulir" | "rekap">("formulir");
   const [sessionUserCode, setSessionUserCode] = useState<string>("MACY");
   const [selectedAssistantCode, setSelectedAssistantCode] = useState<string>("MACY");
-  const [selectedShiftNumber, setSelectedShiftNumber] = useState<number>(14);
+  const [selectedShiftNumber, setSelectedShiftNumber] = useState<number | "">("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [lastSubmittedInfo, setLastSubmittedInfo] = useState<{
+    assistantName: string;
+    shiftNumber: number;
+    className: string;
+  } | null>(null);
   const [status, setStatus] = useState<
     | "Menunggu Verifikasi Komdis"
     | "Hadir Tepat Waktu"
@@ -276,12 +282,6 @@ export default function PresensiAsprakPage() {
           const userCode = decodeURIComponent(v);
           setSessionUserCode(userCode);
           setSelectedAssistantCode(userCode);
-          const duty = getAssistantDutyStatus(userCode);
-          if (duty.activeShiftDetails) {
-            setSelectedShiftNumber(duty.activeShiftDetails.shift.shiftNumber);
-          } else if (duty.nextUpcomingShift) {
-            setSelectedShiftNumber(duty.nextUpcomingShift.shift.shiftNumber);
-          }
         }
       }
     }
@@ -497,69 +497,97 @@ export default function PresensiAsprakPage() {
   // Submit attendance record
   const handleSubmitAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    if (!selectedShiftNumber) {
+      alert("Harap pilih Shift / Jadwal Praktikum terlebih dahulu sebelum mengirim presensi!");
+      return;
+    }
     if (!capturedImage) {
       alert("Harap unggah atau ambil foto bukti kehadiran sebelum mengirim presensi!");
       return;
     }
 
-    const asst = getAssistantByCode(selectedAssistantCode);
-    const shiftObj = ALPRO_15_SHIFTS.find((s) => s.shiftNumber === selectedShiftNumber);
+    setIsSubmitting(true);
+    try {
+      const asst = getAssistantByCode(selectedAssistantCode);
+      const shiftObj = ALPRO_15_SHIFTS.find((s) => s.shiftNumber === selectedShiftNumber);
 
-    const effectiveStatus: AttendanceRecord["status"] = isKomdis
-      ? status
-      : "Menunggu Verifikasi Komdis";
+      const effectiveStatus: AttendanceRecord["status"] = isKomdis
+        ? status
+        : "Menunggu Verifikasi Komdis";
 
-    const newRecord: AttendanceRecord = {
-      id: `att-${Date.now()}`,
-      assistantCode: selectedAssistantCode,
-      assistantName: asst?.name || selectedAssistantCode,
-      assistantRole: sanitizeRoleLabel(asst?.position || "Asisten Praktikum"),
-      division: asst?.division || "Asisten Praktikum",
-      shiftNumber: selectedShiftNumber,
-      className: shiftObj?.className || "SI-50",
-      shiftTime: `${shiftObj?.day} ${shiftObj?.timeDisplay}`,
-      timestamp:
-        new Date().toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }) +
-          ", " +
-          new Date().toLocaleTimeString("id-ID") +
-          " WIB",
-      photoUrl: capturedImage,
-      status: effectiveStatus,
-      notes: notes,
-      verifiedBySystem: true,
-    };
+      const newRecord: AttendanceRecord = {
+        id: `att-${Date.now()}`,
+        assistantCode: selectedAssistantCode,
+        assistantName: asst?.name || selectedAssistantCode,
+        assistantRole: sanitizeRoleLabel(asst?.position || "Asisten Praktikum"),
+        division: asst?.division || "Asisten Praktikum",
+        shiftNumber: Number(selectedShiftNumber),
+        className: shiftObj?.className || "SI-50",
+        shiftTime: `${shiftObj?.day} ${shiftObj?.timeDisplay}`,
+        timestamp:
+          new Date().toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }) +
+            ", " +
+            new Date().toLocaleTimeString("id-ID") +
+            " WIB",
+        photoUrl: capturedImage,
+        status: effectiveStatus,
+        notes: notes,
+        verifiedBySystem: true,
+      };
 
-    const updated = [newRecord, ...attendanceLogs];
-    setAttendanceLogs(updated);
+      const updated = [newRecord, ...attendanceLogs];
+      setAttendanceLogs(updated);
 
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch (err) {
-        console.error(err);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        } catch (err) {
+          console.error(err);
+        }
       }
-    }
 
-    setCloudSyncStatus("syncing");
-    const dbRes = await insertAsprakAttendanceWithStatus(newRecord);
-    if (dbRes.ok) {
-      setCloudSyncStatus("synced");
-      setCloudSyncError(null);
-    } else {
-      setCloudSyncStatus("error");
-      setCloudSyncError(dbRes.error || "Gagal menyimpan presensi ke Supabase.");
+      setCloudSyncStatus("syncing");
+      const dbRes = await insertAsprakAttendanceWithStatus(newRecord);
+      if (dbRes.ok) {
+        setCloudSyncStatus("synced");
+        setCloudSyncError(null);
+      } else {
+        setCloudSyncStatus("error");
+        setCloudSyncError(dbRes.error || "Gagal menyimpan presensi ke Supabase.");
+      }
+
+      setLastSubmittedInfo({
+        assistantName: newRecord.assistantName,
+        shiftNumber: newRecord.shiftNumber,
+        className: newRecord.className,
+      });
+      setIsSubmittedSuccess(true);
+
+      // Reset formulir kembali ke awal agar tidak terjadi duplikat
+      setSelectedShiftNumber("");
+      setCapturedImage(null);
+      setUploadedFileName("");
+      setUploadedFileSize("");
+      setNotes("Mengawal praktikan dan mendampingi pelaksanaan modul.");
+      stopCamera();
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmittedSuccess(true);
   };
 
   const selectedAssistant = getAssistantByCode(selectedAssistantCode) || ALPRO_ASSISTANTS[0];
-  const selectedShift = ALPRO_15_SHIFTS.find((s) => s.shiftNumber === selectedShiftNumber) || ALPRO_15_SHIFTS[0];
+  const selectedShift = selectedShiftNumber
+    ? ALPRO_15_SHIFTS.find((s) => s.shiftNumber === selectedShiftNumber) || null
+    : null;
   const ongoing = getCurrentOngoingShift();
-  const isShiftCurrentlyActive = ongoing.activeShift?.shiftNumber === selectedShiftNumber;
+  const isShiftCurrentlyActive = selectedShift
+    ? ongoing.activeShift?.shiftNumber === selectedShift.shiftNumber
+    : false;
 
   // Filtered attendance logs for "Rekap Kehadiran Seluruh Asisten"
   const filteredLogs = attendanceLogs.filter((log) => {
@@ -717,10 +745,12 @@ export default function PresensiAsprakPage() {
                     </label>
 
                     <select
+                      required
                       value={selectedShiftNumber}
-                      onChange={(e) => setSelectedShiftNumber(Number(e.target.value))}
+                      onChange={(e) => setSelectedShiftNumber(e.target.value ? Number(e.target.value) : "")}
                       className="w-full bg-slate-50/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 font-medium cursor-pointer transition-all"
                     >
+                      <option value="">-- Pilih Shift &amp; Jadwal Praktikum --</option>
                       {ALPRO_15_SHIFTS.map((shift) => (
                         <option key={shift.shiftNumber} value={shift.shiftNumber}>
                           Shift {shift.shiftNumber}: {shift.className} ({shift.day}, {shift.timeDisplay} WIB)
@@ -729,14 +759,22 @@ export default function PresensiAsprakPage() {
                     </select>
 
                     <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-neutral-400 pt-0.5 px-0.5">
-                      <span>Jadwal: {selectedShift.day}, {selectedShift.timeDisplay} WIB</span>
-                      {isShiftCurrentlyActive ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Sedang Berlangsung
-                        </span>
+                      <span>
+                        {selectedShift
+                          ? `Jadwal: ${selectedShift.day}, ${selectedShift.timeDisplay} WIB`
+                          : "Jadwal: Belum dipilih (wajib pilih shift terlebih dahulu)"}
+                      </span>
+                      {selectedShift ? (
+                        isShiftCurrentlyActive ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Sedang Berlangsung
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 font-normal">Terjadwal</span>
+                        )
                       ) : (
-                        <span className="text-slate-400 font-normal">Terjadwal</span>
+                        <span className="text-rose-500 font-semibold">Wajib diisi</span>
                       )}
                     </div>
                   </div>
@@ -982,10 +1020,11 @@ export default function PresensiAsprakPage() {
                   {/* Submit Action Button */}
                   <button
                     type="submit"
-                    className="w-full mt-2 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 font-medium text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSubmitting || !selectedShiftNumber || !capturedImage}
+                    className="w-full mt-2 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 font-medium text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 size={15} />
-                    <span>Kirim Presensi Kehadiran</span>
+                    <span>{isSubmitting ? "Mengirim Presensi..." : "Kirim Presensi Kehadiran"}</span>
                   </button>
                 </form>
 
@@ -1015,7 +1054,7 @@ export default function PresensiAsprakPage() {
                           ? "Menyinkronkan Presensi ke Server..."
                           : cloudSyncStatus === "error"
                             ? "Tersimpan Lokal, Gagal Sinkron ke Cloud"
-                            : "Presensi Berhasil Dicatat & Tersinkron"}
+                            : "Terima Kasih! Presensi Berhasil Dicatat & Tersinkron"}
                       </div>
                       <p
                         className={`leading-relaxed text-[11px] ${
@@ -1028,7 +1067,11 @@ export default function PresensiAsprakPage() {
                           <>{cloudSyncError}</>
                         ) : (
                           <>
-                            Presensi <strong>{selectedAssistant.name}</strong> pada Shift {selectedShiftNumber} ({selectedShift.className}) telah tersimpan ke database dan dapat dilihat oleh akun lain.
+                            Terima kasih, <strong>{lastSubmittedInfo?.assistantName || selectedAssistant.name}</strong>! Presensi pada{" "}
+                            <strong>
+                              Shift {lastSubmittedInfo?.shiftNumber ?? "-"} ({lastSubmittedInfo?.className ?? "-"})
+                            </strong>{" "}
+                            telah tersimpan dan formulir sudah di-reset ke awal.
                           </>
                         )}
                       </p>
