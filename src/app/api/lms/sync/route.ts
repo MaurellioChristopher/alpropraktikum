@@ -265,6 +265,64 @@ export async function POST(req: NextRequest) {
     const detectedItemsSet = new Set<string>();
     const dbUpsertRows: any[] = [];
 
+    // Untuk Modul 2: Petakan quizId MT1-A & MT1-B per kelas untuk menarik Attempt ke-2+ (Remedial/Pengulangan H+7)
+    // Karena di CeLOE kuis MT1-A & MT1-B memakai Grading Method = First Attempt, nilai percobaan ke-2+ hanya muncul di mod_quiz_get_user_attempts
+    const classModul2Quizzes: Record<
+      string,
+      Array<{ id: number; max: number; kind: "mtA" | "mtB" }>
+    > = {};
+    if (modul === 2) {
+      try {
+        const [contentsRes, quizzesRes] = await Promise.all([
+          fetch(
+            `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+              token
+            )}&wsfunction=core_course_get_contents&courseid=${COURSE_ID}&moodlewsrestformat=json`,
+            { headers: { "User-Agent": "MoodleMobile" }, cache: "no-store" }
+          ),
+          fetch(
+            `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+              token
+            )}&wsfunction=mod_quiz_get_quizzes_by_courses&courseids[0]=${COURSE_ID}&moodlewsrestformat=json`,
+            { headers: { "User-Agent": "MoodleMobile" }, cache: "no-store" }
+          ),
+        ]);
+        if (contentsRes.ok && quizzesRes.ok) {
+          const [sections, quizzesData] = await Promise.all([
+            contentsRes.json(),
+            quizzesRes.json(),
+          ]);
+          const cmToQuiz = new Map<number, any>();
+          for (const q of quizzesData?.quizzes || []) {
+            cmToQuiz.set(Number(q.coursemodule), q);
+          }
+          if (Array.isArray(sections)) {
+            for (const sec of sections) {
+              const secMatch = String(sec?.name || "").match(/SI-50-(\d+|INT)/i);
+              if (!secMatch) continue;
+              const mappedCls = `SI50${secMatch[1].toUpperCase()}`;
+              classModul2Quizzes[mappedCls] = [];
+              for (const mod of sec?.modules || []) {
+                if (mod?.modname !== "quiz") continue;
+                const kind = classifyModul2ItemName(String(mod?.name || ""));
+                if (kind !== "mtA" && kind !== "mtB") continue;
+                const qInfo = cmToQuiz.get(Number(mod.id));
+                if (qInfo) {
+                  classModul2Quizzes[mappedCls].push({
+                    id: Number(qInfo.id),
+                    max: Number(qInfo.sumgrades || qInfo.grade || 100),
+                    kind,
+                  });
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
     // Ambil nilai existing di Supabase (khususnya Remedial manual atau Absensi) agar tidak tertimpa kosong saat sinkronisasi LMS
     const existingGradeMap = new Map<string, any>();
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -374,10 +432,65 @@ export async function POST(req: NextRequest) {
 
                   if (modul === 2) {
                     const parsedM2 = parseModul2GradeItems(ug.gradeitems, detectedItemsSet);
+
+                    // Jika belum ada item terpisah bertuliskan "Remedial", cek Attempt ke-2+ (Pengulangan/Remedial H+7)
+                    // pada kuis MT1-A dan MT1-B milik kelas praktikan (karena Gradebook CeLOE diset First Attempt)
+                    let attemptRemedialScore: number | null = parsedM2.remedial;
+                    if (attemptRemedialScore === null) {
+                      const clsQuizzes = classModul2Quizzes[clsCode] || [];
+                      if (clsQuizzes.length > 0) {
+                        let remA: number | null = null;
+                        let remB: number | null = null;
+                        await Promise.all(
+                          clsQuizzes.map(async (q) => {
+                            try {
+                              const attUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+                                token
+                              )}&wsfunction=mod_quiz_get_user_attempts&quizid=${q.id}&userid=${
+                                student.moodleUserId
+                              }&status=all&moodlewsrestformat=json`;
+                              const attRes = await fetch(attUrl, {
+                                headers: { "User-Agent": "MoodleMobile" },
+                                cache: "no-store",
+                              });
+                              if (!attRes.ok) return;
+                              const attData = await attRes.json();
+                              const retryAttempts = (attData?.attempts || []).filter(
+                                (a: any) =>
+                                  Number(a?.attempt) >= 2 &&
+                                  a?.state === "finished" &&
+                                  a?.sumgrades !== null &&
+                                  a?.sumgrades !== undefined
+                              );
+                              for (const ra of retryAttempts) {
+                                const norm = normalizeScore(Number(ra.sumgrades), q.max);
+                                if (!Number.isFinite(norm)) continue;
+                                if (q.kind === "mtA") {
+                                  if (remA === null || norm > remA) remA = norm;
+                                } else {
+                                  if (remB === null || norm > remB) remB = norm;
+                                }
+                              }
+                            } catch {
+                              // Ignore individual attempt fetch errors
+                            }
+                          })
+                        );
+                        if (remA !== null && remB !== null) {
+                          attemptRemedialScore =
+                            Math.round(((remA + remB) / 2 + Number.EPSILON) * 100) / 100;
+                        } else if (remA !== null) {
+                          attemptRemedialScore = remA;
+                        } else if (remB !== null) {
+                          attemptRemedialScore = remB;
+                        }
+                      }
+                    }
+
                     const prevSaved = existingGradeMap.get(`${clsCode}:${expectedNim}`);
                     const remedialVal =
-                      parsedM2.remedial !== null
-                        ? parsedM2.remedial.toString()
+                      attemptRemedialScore !== null
+                        ? attemptRemedialScore.toString()
                         : prevSaved?.practice
                         ? String(prevSaved.practice)
                         : "";
