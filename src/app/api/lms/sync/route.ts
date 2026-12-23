@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { SI50_CLASSES } from "@/lib/si-classes";
 import { MOODLE_STUDENTS_BY_CLASS, LMS_ALPRO_METADATA } from "@/data/moodle-alpro-students";
 
@@ -8,12 +9,21 @@ const COURSE_ID = parseInt(process.env.MOODLE_ALPRO_COURSE_ID || "9963", 10);
 
 interface MoodleGradeItem {
   itemname?: string;
+  itemtype?: string;
   graderaw?: number | null;
   gradeformatted?: string;
   grademax?: number;
 }
 
-function parseGradeItems(gradeItems: MoodleGradeItem[]) {
+function normalizeScore(raw: number, grademax?: number): number {
+  let val = raw;
+  if (typeof grademax === "number" && Number.isFinite(grademax) && grademax > 0 && grademax !== 100) {
+    val = (raw / grademax) * 100;
+  }
+  return Math.round(val * 100) / 100;
+}
+
+function parseModul1GradeItems(gradeItems: MoodleGradeItem[]) {
   const result: {
     warmingUp: number | null;
     preTest: number | null;
@@ -32,24 +42,26 @@ function parseGradeItems(gradeItems: MoodleGradeItem[]) {
 
   for (const item of gradeItems) {
     if (!item.itemname || item.graderaw === null || item.graderaw === undefined) continue;
+    if (item.itemtype === "course" || item.itemtype === "category") continue;
     const name = item.itemname.trim();
-    let raw = item.graderaw;
-
-    // Normalize scale if out of 10
-    if (item.grademax === 10 && raw <= 10) {
-      raw = raw * 10;
+    if (/dummy|draft/i.test(name)) continue;
+    // Jangan campur item Modul 2 / Modul 3 / Mid Test ke Modul 1
+    if (/\[\s*m2\s*\]|\bmodul\s*2\b|\[\s*m3\s*\]|\bmodul\s*3\b|\bmt\s*[-_]?\s*[ab]\b|mid\s*[-_]?\s*test|remed/i.test(name)) {
+      continue;
     }
-    const val = Math.round(raw * 100) / 100;
 
-    if (/warming\s*up/i.test(name)) {
+    const val = normalizeScore(Number(item.graderaw), item.grademax);
+    if (!Number.isFinite(val)) continue;
+
+    if (/warming\s*[-_]?\s*up/i.test(name)) {
       if (result.warmingUp === null || val > result.warmingUp) result.warmingUp = val;
-    } else if (/pre\s*test/i.test(name)) {
+    } else if (/pre\s*[-_]?\s*test/i.test(name)) {
       if (result.preTest === null || val > result.preTest) result.preTest = val;
     } else if (/practice/i.test(name)) {
       if (result.practice === null || val > result.practice) result.practice = val;
     } else if (/journal|jurnal/i.test(name)) {
       if (result.jurnal === null || val > result.jurnal) result.jurnal = val;
-    } else if (/post\s*test/i.test(name)) {
+    } else if (/post\s*[-_]?\s*test/i.test(name)) {
       if (result.postTest === null || val > result.postTest) result.postTest = val;
     }
   }
@@ -57,14 +69,102 @@ function parseGradeItems(gradeItems: MoodleGradeItem[]) {
   return result;
 }
 
+export function classifyModul2ItemName(rawName: string): "remedial" | "mtA" | "mtB" | null {
+  const name = rawName.trim();
+  if (!name) return null;
+  if (/dummy|draft/i.test(name)) return null;
+  if (/\[\s*m1\s*\]|\bmodul\s*1\b|\[\s*m3\s*\]|\bmodul\s*3\b/i.test(name)) return null;
+
+  // Cek Remedial terlebih dahulu agar item seperti "Remedial MT A/B" tidak masuk ke MT A atau MT B
+  if (/remed(ial|i)?/i.test(name)) {
+    return "remedial";
+  }
+
+  // Deteksi MT A (Mid Test A / [M2] MT A / MT - A / Mid-Test Bagian A)
+  if (
+    /\bmt\s*[-_:]?\s*a\b/i.test(name) ||
+    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?a(?:\b|[\s\-_:)\]])/i.test(
+      name
+    )
+  ) {
+    return "mtA";
+  }
+
+  // Deteksi MT B (Mid Test B / [M2] MT B / MT - B / Mid-Test Bagian B)
+  if (
+    /\bmt\s*[-_:]?\s*b\b/i.test(name) ||
+    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?b(?:\b|[\s\-_:)\]])/i.test(
+      name
+    )
+  ) {
+    return "mtB";
+  }
+
+  return null;
+}
+
+function parseModul2GradeItems(
+  gradeItems: MoodleGradeItem[],
+  detectedItemsSet?: Set<string>
+) {
+  const result: {
+    mtA: number | null;
+    mtB: number | null;
+    remedial: number | null;
+  } = {
+    mtA: null,
+    mtB: null,
+    remedial: null,
+  };
+
+  if (!gradeItems || !Array.isArray(gradeItems)) return result;
+
+  for (const item of gradeItems) {
+    if (!item.itemname) continue;
+    if (item.itemtype === "course" || item.itemtype === "category") continue;
+    const name = item.itemname.trim();
+    const kind = classifyModul2ItemName(name);
+    if (kind && detectedItemsSet) {
+      detectedItemsSet.add(`${kind.toUpperCase()}: ${name}`);
+    }
+    if (!kind || item.graderaw === null || item.graderaw === undefined) continue;
+
+    const val = normalizeScore(Number(item.graderaw), item.grademax);
+    if (!Number.isFinite(val)) continue;
+
+    if (kind === "mtA") {
+      if (result.mtA === null || val > result.mtA) result.mtA = val;
+    } else if (kind === "mtB") {
+      if (result.mtB === null || val > result.mtB) result.mtB = val;
+    } else if (kind === "remedial") {
+      if (result.remedial === null || val > result.remedial) result.remedial = val;
+    }
+  }
+
+  return result;
+}
+
+function extractMoodleNim(eu: any): string {
+  const idnum = String(eu?.idnumber || "").trim();
+  if (idnum) return idnum;
+  const cfVal = eu?.customfields?.find(
+    (cf: any) => cf?.shortname === "userid" || cf?.shortname === "nim"
+  )?.value;
+  return String(cfVal || "").trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const token = body.token || DEFAULT_MOODLE_TOKEN;
-    const classCode = body.classCode; // e.g. "SI5004" or undefined for all
+    const token = String(body.token || DEFAULT_MOODLE_TOKEN).trim();
+    const classCode: string | undefined = body.classCode;
+    const modul: 1 | 2 | 3 =
+      Number(body.modul) === 2 ? 2 : Number(body.modul) === 3 ? 3 : 1;
 
     // 1. Verify token with site info
-    const siteInfoUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${token}&wsfunction=core_webservice_get_site_info&moodlewsrestformat=json`;
+    const siteInfoUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+      token
+    )}&wsfunction=core_webservice_get_site_info&moodlewsrestformat=json`;
     const siteRes = await fetch(siteInfoUrl, {
       headers: { "User-Agent": "MoodleMobile" },
       cache: "no-store",
@@ -82,55 +182,232 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: `Token LMS tidak valid: ${siteData.message || siteData.errorcode}`,
+          error: `Token LMS tidak valid / sudah kedaluwarsa (${siteData.errorcode || "invalidtoken"}). Silakan perbarui Token LMS dari CeLOE.`,
         },
         { status: 401 }
       );
     }
 
     // 2. Fetch enrolled users for Course 9963
-    const enrolledUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${token}&wsfunction=core_enrol_get_enrolled_users&courseid=${COURSE_ID}&moodlewsrestformat=json`;
+    const enrolledUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+      token
+    )}&wsfunction=core_enrol_get_enrolled_users&courseid=${COURSE_ID}&moodlewsrestformat=json`;
     const enrolledRes = await fetch(enrolledUrl, {
       headers: { "User-Agent": "MoodleMobile" },
       cache: "no-store",
     });
 
-    let enrolledUsers: any[] = [];
+    const enrolledByNim = new Map<string, any>();
+    const enrolledByName = new Map<string, any>();
     if (enrolledRes.ok) {
       const data = await enrolledRes.json();
       if (Array.isArray(data)) {
-        enrolledUsers = data.filter((u: any) =>
-          u.roles && u.roles.some((r: any) => r.shortname === "student")
-        );
+        for (const u of data) {
+          const isStudent =
+            !u.roles ||
+            u.roles.length === 0 ||
+            u.roles.some((r: any) => r.shortname === "student");
+          if (!isStudent) continue;
+          const nim = extractMoodleNim(u);
+          if (nim) enrolledByNim.set(nim, u);
+          if (u.fullname) {
+            const normName = String(u.fullname).trim().toUpperCase();
+            if (!enrolledByName.has(normName)) {
+              enrolledByName.set(normName, u);
+            }
+          }
+        }
       }
     }
 
-    // Determine target classes
     const targetClasses = classCode ? [classCode] : SI50_CLASSES.map((c) => c.code);
     const updatedGradesByClass: Record<string, any[]> = {};
+    const detectedItemsSet = new Set<string>();
+    const dbUpsertRows: any[] = [];
 
-    // For each class, fetch grades
     for (const clsCode of targetClasses) {
       const existingRoster = MOODLE_STUDENTS_BY_CLASS[clsCode] || [];
       const classStudents = existingRoster.map((s) => {
-        // Find matching enrolled student by NIM or Name
-        const matched = enrolledUsers.find((eu) => {
-          const euNim =
-            eu.idnumber ||
-            eu.customfields?.find((cf: any) => cf.shortname === "userid")?.value;
-          return euNim === s.nim || eu.fullname?.toLowerCase() === s.name.toLowerCase();
-        });
+        const cleanNim = String(s.nim || "").trim();
+        const byNim = cleanNim ? enrolledByNim.get(cleanNim) : undefined;
+        const byName = !byNim
+          ? enrolledByName.get(String(s.name || "").trim().toUpperCase())
+          : undefined;
+        const matched = byNim || byName;
 
         return {
           ...s,
-          userId: matched?.id || (s as any).userId,
+          moodleUserId: matched?.id || null,
+          isEnrolledInMoodle: Boolean(matched),
         };
       });
 
-      // Fetch grades for students in parallel (batch of 8)
-      const updatedList = await Promise.all(
-        classStudents.map(async (student: any) => {
-          if (!student.userId) {
+      const updatedList: any[] = [];
+      const batchSize = 10;
+
+      for (let i = 0; i < classStudents.length; i += batchSize) {
+        const chunk = classStudents.slice(i, i + batchSize);
+        const chunkResults = await Promise.all(
+          chunk.map(async (student: any) => {
+            if (!student.moodleUserId) {
+              if (modul === 2) {
+                return {
+                  nim: student.nim,
+                  name: student.name,
+                  warmingUp: "", // MT A
+                  preTest: "",   // MT B
+                  practice: "",  // Remedial
+                  jurnal: "",
+                  postTest: "",
+                  enrollLms: student.enrollLms || "BELUM",
+                  absensi: student.absensi || "",
+                  assistantCode: student.assistantCode,
+                  group: student.group,
+                };
+              }
+              return {
+                nim: student.nim,
+                name: student.name,
+                warmingUp: student.warmingUp?.toString() || "",
+                preTest: student.preTest?.toString() || "",
+                practice: student.practice?.toString() || "",
+                jurnal: student.jurnal?.toString() || "",
+                postTest: student.postTest?.toString() || "",
+                enrollLms: student.enrollLms || "",
+                absensi: student.absensi || "",
+                assistantCode: student.assistantCode,
+                group: student.group,
+              };
+            }
+
+            try {
+              const gradeUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+                token
+              )}&wsfunction=gradereport_user_get_grade_items&courseid=${COURSE_ID}&userid=${
+                student.moodleUserId
+              }&moodlewsrestformat=json`;
+              const gRes = await fetch(gradeUrl, {
+                headers: { "User-Agent": "MoodleMobile" },
+                cache: "no-store",
+              });
+
+              if (gRes.ok) {
+                const gData = await gRes.json();
+                const ug = gData?.usergrades?.[0];
+                if (ug) {
+                  // Cross-check NIM dari response Moodle agar tidak pernah tertukar antar praktikan
+                  const returnedNim = String(ug.useridnumber || "").trim();
+                  const expectedNim = String(student.nim || "").trim();
+                  if (returnedNim && expectedNim && returnedNim !== expectedNim) {
+                    // Tolak jika NIM di Moodle tidak sama persis dengan NIM praktikan
+                    throw new Error(`NIM mismatch: expected ${expectedNim}, got ${returnedNim}`);
+                  }
+
+                  if (modul === 2) {
+                    const parsedM2 = parseModul2GradeItems(ug.gradeitems, detectedItemsSet);
+                    const rowObj = {
+                      nim: student.nim,
+                      name: student.name,
+                      // Mapping Modul 2: warmingUp = MT A (50%), preTest = MT B (50%), practice = Remedial (Info)
+                      warmingUp: parsedM2.mtA !== null ? parsedM2.mtA.toString() : "",
+                      preTest: parsedM2.mtB !== null ? parsedM2.mtB.toString() : "",
+                      practice: parsedM2.remedial !== null ? parsedM2.remedial.toString() : "",
+                      jurnal: "",
+                      postTest: "",
+                      enrollLms: "SUDAH" as const,
+                      absensi: student.absensi || "",
+                      assistantCode: student.assistantCode,
+                      group: student.group,
+                    };
+                    dbUpsertRows.push({
+                      modul: 2,
+                      class_code: clsCode,
+                      nim: rowObj.nim,
+                      name: rowObj.name,
+                      assistant_code: rowObj.assistantCode || "",
+                      group_code: rowObj.group || "",
+                      enroll_lms: "SUDAH",
+                      warming_up: rowObj.warmingUp,
+                      pre_test: rowObj.preTest,
+                      practice: rowObj.practice,
+                      jurnal: "",
+                      post_test: "",
+                      updated_by: "LMS_SYNC_M2",
+                      updated_at: new Date().toISOString(),
+                    });
+                    return rowObj;
+                  }
+
+                  const parsedM1 = parseModul1GradeItems(ug.gradeitems);
+                  const rowObj = {
+                    nim: student.nim,
+                    name: student.name,
+                    warmingUp:
+                      parsedM1.warmingUp !== null
+                        ? parsedM1.warmingUp.toString()
+                        : student.warmingUp?.toString() || "",
+                    preTest:
+                      parsedM1.preTest !== null
+                        ? parsedM1.preTest.toString()
+                        : student.preTest?.toString() || "",
+                    practice:
+                      parsedM1.practice !== null
+                        ? parsedM1.practice.toString()
+                        : student.practice?.toString() || "",
+                    jurnal:
+                      parsedM1.jurnal !== null
+                        ? parsedM1.jurnal.toString()
+                        : student.jurnal?.toString() || "",
+                    postTest:
+                      parsedM1.postTest !== null
+                        ? parsedM1.postTest.toString()
+                        : student.postTest?.toString() || "",
+                    enrollLms: "SUDAH" as const,
+                    absensi: student.absensi || "",
+                    assistantCode: student.assistantCode,
+                    group: student.group,
+                  };
+                  if (modul === 1) {
+                    dbUpsertRows.push({
+                      modul: 1,
+                      class_code: clsCode,
+                      nim: rowObj.nim,
+                      name: rowObj.name,
+                      assistant_code: rowObj.assistantCode || "",
+                      group_code: rowObj.group || "",
+                      enroll_lms: "SUDAH",
+                      warming_up: rowObj.warmingUp,
+                      pre_test: rowObj.preTest,
+                      practice: rowObj.practice,
+                      jurnal: rowObj.jurnal,
+                      post_test: rowObj.postTest,
+                      updated_by: "LMS_SYNC_M1",
+                      updated_at: new Date().toISOString(),
+                    });
+                  }
+                  return rowObj;
+                }
+              }
+            } catch {
+              // Jangan pernah mengisi angka palsu saat gagal tarik; biarkan kosong untuk Modul 2
+            }
+
+            if (modul === 2) {
+              return {
+                nim: student.nim,
+                name: student.name,
+                warmingUp: "",
+                preTest: "",
+                practice: "",
+                jurnal: "",
+                postTest: "",
+                enrollLms: student.isEnrolledInMoodle ? "SUDAH" : student.enrollLms || "",
+                absensi: student.absensi || "",
+                assistantCode: student.assistantCode,
+                group: student.group,
+              };
+            }
+
             return {
               nim: student.nim,
               name: student.name,
@@ -139,60 +416,47 @@ export async function POST(req: NextRequest) {
               practice: student.practice?.toString() || "",
               jurnal: student.jurnal?.toString() || "",
               postTest: student.postTest?.toString() || "",
+              enrollLms: student.enrollLms || "",
+              absensi: student.absensi || "",
+              assistantCode: student.assistantCode,
+              group: student.group,
             };
-          }
-
-          try {
-            const gradeUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${token}&wsfunction=gradereport_user_get_grade_items&courseid=${COURSE_ID}&userid=${student.userId}&moodlewsrestformat=json`;
-            const gRes = await fetch(gradeUrl, {
-              headers: { "User-Agent": "MoodleMobile" },
-              cache: "no-store",
-            });
-
-            if (gRes.ok) {
-              const gData = await gRes.json();
-              if (gData.usergrades && gData.usergrades[0]) {
-                const parsed = parseGradeItems(gData.usergrades[0].gradeitems);
-                return {
-                  nim: student.nim,
-                  name: student.name,
-                  warmingUp: parsed.warmingUp !== null ? parsed.warmingUp.toString() : (student.warmingUp?.toString() || ""),
-                  preTest: parsed.preTest !== null ? parsed.preTest.toString() : (student.preTest?.toString() || ""),
-                  practice: parsed.practice !== null ? parsed.practice.toString() : (student.practice?.toString() || ""),
-                  jurnal: parsed.jurnal !== null ? parsed.jurnal.toString() : (student.jurnal?.toString() || ""),
-                  postTest: parsed.postTest !== null ? parsed.postTest.toString() : (student.postTest?.toString() || ""),
-                  assistantCode: student.assistantCode,
-                  group: student.group,
-                };
-              }
-            }
-          } catch (err) {
-            // Fallback to existing student grade on fetch error
-          }
-
-          return {
-            nim: student.nim,
-            name: student.name,
-            warmingUp: student.warmingUp?.toString() || "",
-            preTest: student.preTest?.toString() || "",
-            practice: student.practice?.toString() || "",
-            jurnal: student.jurnal?.toString() || "",
-            postTest: student.postTest?.toString() || "",
-            assistantCode: student.assistantCode,
-            group: student.group,
-          };
-        })
-      );
+          })
+        );
+        updatedList.push(...chunkResults);
+      }
 
       updatedGradesByClass[clsCode] = updatedList;
     }
 
+    // Simpan otomatis hasil tarik LMS ke Supabase agar semua akun asisten tersinkron
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseUrl && supabaseKey && dbUpsertRows.length > 0) {
+      try {
+        const supabase = createClient(supabaseUrl, supabaseKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        for (let i = 0; i < dbUpsertRows.length; i += 100) {
+          const slice = dbUpsertRows.slice(i, i + 100);
+          await supabase
+            .from("student_grades")
+            .upsert(slice, { onConflict: "modul,class_code,nim" });
+        }
+      } catch {
+        // Non-fatal: response tetap dikembalikan ke client
+      }
+    }
+
     return NextResponse.json({
       success: true,
+      modul,
       user: siteData.fullname || siteData.username,
       institution: LMS_ALPRO_METADATA.institution,
       courseId: COURSE_ID,
       timestamp: new Date().toISOString(),
+      detectedItems: Array.from(detectedItemsSet),
       updatedGrades: updatedGradesByClass,
     });
   } catch (error: any) {
@@ -208,7 +472,9 @@ export async function GET(req: NextRequest) {
   const token = searchParams.get("token") || DEFAULT_MOODLE_TOKEN;
 
   try {
-    const siteInfoUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${token}&wsfunction=core_webservice_get_site_info&moodlewsrestformat=json`;
+    const siteInfoUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(
+      token
+    )}&wsfunction=core_webservice_get_site_info&moodlewsrestformat=json`;
     const siteRes = await fetch(siteInfoUrl, {
       headers: { "User-Agent": "MoodleMobile" },
       cache: "no-store",

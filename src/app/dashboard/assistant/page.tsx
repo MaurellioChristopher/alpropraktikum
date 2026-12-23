@@ -751,32 +751,74 @@ export default function AssistantDashboard() {
     };
   }, [docShiftNumber]);
 
-  // Fungsi Sinkronisasi Nilai LMS
+  // Fungsi Sinkronisasi Nilai LMS (Mendukung Modul 1, Modul 2 [MT A, MT B, Remedial], dan Modul 3)
   const syncLiveGrades = async (targetClass?: string) => {
     setIsLmsSyncing(true);
-    setLmsSyncMessage("Menghubungkan ke LMS Telkom University...");
+    setLmsSyncMessage(`Menarik nilai Modul ${selectedGradeModul} dari LMS Telkom University...`);
     try {
       const cls = targetClass || selectedClassCode;
       const res = await fetch("/api/lms/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: lmsToken, classCode: cls }),
+        body: JSON.stringify({ token: lmsToken, classCode: cls, modul: selectedGradeModul }),
       });
       const data = await res.json();
       if (data.success && data.updatedGrades) {
-        setGradesByClass((prev) => {
-          const next = { ...prev, ...data.updatedGrades };
-          if (typeof window !== "undefined") {
-            try {
-              localStorage.setItem("EDM_LIVE_GRADES_CACHE", JSON.stringify(next));
-            } catch (e) {}
-          }
-          return next;
-        });
+        if (selectedGradeModul === 1) {
+          setGradesByClass((prev) => {
+            const next = { ...prev };
+            for (const [cCode, incomingRows] of Object.entries(data.updatedGrades) as [string, any[]][]) {
+              const baseList = [...(next[cCode] || getStudentsByClass(cCode, false))];
+              const byNim = new Map(incomingRows.map((r) => [String(r.nim).trim(), r]));
+              next[cCode] = baseList.map((row) => {
+                const inc = byNim.get(String(row.nim).trim());
+                if (!inc) return row;
+                return {
+                  ...row,
+                  enrollLms: inc.enrollLms || row.enrollLms,
+                  warmingUp: inc.warmingUp ?? row.warmingUp,
+                  preTest: inc.preTest ?? row.preTest,
+                  practice: inc.practice ?? row.practice,
+                  jurnal: inc.jurnal ?? row.jurnal,
+                  postTest: inc.postTest ?? row.postTest,
+                };
+              });
+            }
+            if (typeof window !== "undefined") {
+              try {
+                localStorage.setItem("EDM_LIVE_GRADES_CACHE", JSON.stringify(next));
+              } catch (e) {}
+            }
+            return next;
+          });
+        } else {
+          const m = selectedGradeModul;
+          setGradesByModul((prev) => {
+            const modMap = { ...prev[m] };
+            for (const [cCode, incomingRows] of Object.entries(data.updatedGrades) as [string, any[]][]) {
+              const baseList = [...(modMap[cCode] || getStudentsByClass(cCode, true))];
+              const byNim = new Map(incomingRows.map((r) => [String(r.nim).trim(), r]));
+              modMap[cCode] = baseList.map((row) => {
+                const inc = byNim.get(String(row.nim).trim());
+                if (!inc) return row;
+                return {
+                  ...row,
+                  enrollLms: inc.enrollLms || row.enrollLms,
+                  warmingUp: inc.warmingUp ?? row.warmingUp,
+                  preTest: inc.preTest ?? row.preTest,
+                  practice: inc.practice ?? row.practice,
+                  jurnal: inc.jurnal ?? row.jurnal,
+                  postTest: inc.postTest ?? row.postTest,
+                };
+              });
+            }
+            return { ...prev, [m]: modMap };
+          });
+        }
         const now = new Date();
         const timeStr = `${now.getHours().toString().padStart(2, "0")}.${now.getMinutes().toString().padStart(2, "0")} WIB`;
         setLmsLastSyncTime(timeStr);
-        setLmsSyncMessage(`✓ Berhasil diperbarui (${timeStr})`);
+        setLmsSyncMessage(`✓ Nilai Modul ${selectedGradeModul} berhasil diperbarui (${timeStr})`);
         setTimeout(() => setLmsSyncMessage(null), 4000);
       } else {
         setLmsSyncMessage(data.error || "Gagal memperbarui nilai dari LMS.");
@@ -1040,9 +1082,15 @@ export default function AssistantDashboard() {
     }
   };
 
-  const calcFinalScore = (row: StudentGradeRow) => {
+  const calcFinalScore = (row: StudentGradeRow, modul: 1 | 2 | 3 = selectedGradeModul) => {
     if (row.abnormalStatus === "TIDAK_MENGUMPULKAN" || row.abnormalStatus === "KECURANGAN") {
       return "0.00";
+    }
+    if (modul === 2) {
+      // Modul 2 (Mid Test): MT A (50%) + MT B (50%). Nilai Remedial (row.practice) TIDAK dikalkulasikan.
+      const mtA = parseFloat(row.warmingUp) || 0;
+      const mtB = parseFloat(row.preTest) || 0;
+      return ((mtA * 0.50) + (mtB * 0.50)).toFixed(2);
     }
     const wu = parseFloat(row.warmingUp) || 0;
     const pre = parseFloat(row.preTest) || 0;
@@ -1059,6 +1107,51 @@ export default function AssistantDashboard() {
 
   const handleExportCSV = () => {
     const list = getActiveModuleGrades(selectedClassCode, selectedGradeModul);
+    if (selectedGradeModul === 2) {
+      const headers = [
+        "NIM",
+        "Nama Lengkap",
+        "Kelas",
+        "Kode Asisten",
+        "Grup",
+        "Enroll LMS",
+        "Absensi",
+        "MT A (50%)",
+        "MT B (50%)",
+        "Nilai Total (MT A & MT B)",
+        "Nilai Remedial (Tidak Dikalkulasi)",
+        "Keterangan",
+      ];
+      const rows = list.map((r) => {
+        const asprakCode = r.assistantCode || getAssistantCodeForStudent(r.nim, r.name);
+        return [
+          `"${r.nim}"`,
+          `"${r.name}"`,
+          `"${selectedClassCode}"`,
+          `"${asprakCode}"`,
+          `"${r.group || "-"}"`,
+          `"${r.enrollLms || "-"}"`,
+          `"${r.absensi || "-"}"`,
+          r.warmingUp || "0",
+          r.preTest || "0",
+          calcFinalScore(r, 2),
+          r.practice || "-",
+          `"${r.abnormalStatus === "TIDAK_MENGUMPULKAN" ? "Tidak Mengumpulkan (0%)" : r.abnormalStatus === "KECURANGAN" ? "Kecurangan (0%)" : "Normal"}"`,
+        ];
+      });
+      const csvContent =
+        "data:text/csv;charset=utf-8," +
+        [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `Rekap_Nilai_Alpro_Modul2_MT_${selectedClassCode}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
     const headers = [
       "NIM",
       "Nama Lengkap",
@@ -2034,9 +2127,22 @@ export default function AssistantDashboard() {
           });
 
           // Statistik Kelas untuk Modul aktif
+          const isModul2 = selectedGradeModul === 2;
+          const hasGradedValue = (r: StudentGradeRow, m: 1 | 2 | 3) =>
+            m === 2
+              ? Boolean(r.warmingUp !== "" || r.preTest !== "" || r.abnormalStatus)
+              : Boolean(
+                  r.warmingUp !== "" ||
+                    r.preTest !== "" ||
+                    r.practice !== "" ||
+                    r.jurnal !== "" ||
+                    r.postTest !== "" ||
+                    r.abnormalStatus
+                );
+
           const gradedScores = filteredRows
-            .filter((r) => r.warmingUp !== "" || r.preTest !== "" || r.practice !== "" || r.jurnal !== "" || r.postTest !== "" || r.abnormalStatus)
-            .map((r) => parseFloat(calcFinalScore(r)) || 0);
+            .filter((r) => hasGradedValue(r, selectedGradeModul))
+            .map((r) => parseFloat(calcFinalScore(r, selectedGradeModul)) || 0);
           const classAverage = gradedScores.length > 0
             ? (gradedScores.reduce((acc, v) => acc + v, 0) / gradedScores.length).toFixed(2)
             : "0.00";
@@ -2065,7 +2171,9 @@ export default function AssistantDashboard() {
                     )}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-neutral-400 font-mono mt-1">
-                    Bobot Resmi EDM: Warming Up/TP (5%), Pre-Test (20%), Practice (15%), Jurnal (20%), Post-Test (40%). Ketentuan: Jika Pre-Test ≤ 50, maka nilai Warming Up = 0.
+                    {isModul2
+                      ? "Bobot Resmi Modul 2 (Mid Test): MT A (50%) + MT B (50%) = Nilai Total (MT A & MT B). Nilai Remedial tetap dicatat per praktikan namun TIDAK masuk kalkulasi Nilai Total."
+                      : "Bobot Resmi EDM: Warming Up/TP (5%), Pre-Test (20%), Practice (15%), Jurnal (20%), Post-Test (40%). Ketentuan: Jika Pre-Test ≤ 50, maka nilai Warming Up = 0."}
                   </p>
                 </div>
 
@@ -2158,8 +2266,8 @@ export default function AssistantDashboard() {
                     {SI50_CLASSES.map((cls) => {
                       const clsRows = getActiveModuleGrades(cls.code, selectedGradeModul);
                       const clsScored = clsRows
-                        .filter((r) => r.warmingUp !== "" || r.preTest !== "" || r.practice !== "" || r.jurnal !== "" || r.postTest !== "" || r.abnormalStatus)
-                        .map((r) => parseFloat(calcFinalScore(r)) || 0);
+                        .filter((r) => hasGradedValue(r, selectedGradeModul))
+                        .map((r) => parseFloat(calcFinalScore(r, selectedGradeModul)) || 0);
                       const clsAvg = clsScored.length > 0
                         ? (clsScored.reduce((a, b) => a + b, 0) / clsScored.length).toFixed(2)
                         : "-";
@@ -2300,19 +2408,30 @@ export default function AssistantDashboard() {
                       <th className="px-2 py-3.5 text-center text-purple-200">Grup</th>
                       <th className="px-2.5 py-3.5 text-center text-purple-200">Enroll LMS</th>
                       <th className="px-2.5 py-3.5 text-center text-purple-200">Absensi M{selectedGradeModul}</th>
-                      <th className="px-2 py-3.5 text-right w-22 text-purple-200">Warming Up (5%)</th>
-                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Pre-Test (20%)</th>
-                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Practice (15%)</th>
-                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Jurnal (20%)</th>
-                      <th className="px-2 py-3.5 text-right w-20 text-purple-200">Post-Test (40%)</th>
-                      <th className="px-4 py-3.5 text-right text-purple-300">Nilai Akhir</th>
+                      {isModul2 ? (
+                        <>
+                          <th className="px-3 py-3.5 text-right w-28 text-purple-200">MT A (50%)</th>
+                          <th className="px-3 py-3.5 text-right w-28 text-purple-200">MT B (50%)</th>
+                          <th className="px-4 py-3.5 text-right text-emerald-300">Nilai Total (MT A &amp; MT B)</th>
+                          <th className="px-3 py-3.5 text-right w-32 text-amber-200">Remedial (Tdk Dikalkulasi)</th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="px-2 py-3.5 text-right w-22 text-purple-200">Warming Up (5%)</th>
+                          <th className="px-2 py-3.5 text-right w-20 text-purple-200">Pre-Test (20%)</th>
+                          <th className="px-2 py-3.5 text-right w-20 text-purple-200">Practice (15%)</th>
+                          <th className="px-2 py-3.5 text-right w-20 text-purple-200">Jurnal (20%)</th>
+                          <th className="px-2 py-3.5 text-right w-20 text-purple-200">Post-Test (40%)</th>
+                          <th className="px-4 py-3.5 text-right text-purple-300">Nilai Akhir</th>
+                        </>
+                      )}
                       <th className="px-3 py-3.5 text-center text-purple-200">Ket</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-neutral-800/80">
                     {filteredRows.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="text-center py-8 text-slate-400 font-mono">
+                        <td colSpan={isModul2 ? 11 : 13} className="text-center py-8 text-slate-400 font-mono">
                           Tidak ada mahasiswa yang cocok dengan filter pencarian &quot;{gradeSearchQuery}&quot;
                         </td>
                       </tr>
@@ -2321,7 +2440,7 @@ export default function AssistantDashboard() {
                         const originalIdx = currentGrades.findIndex((g) => g.nim === row.nim);
                         const vPre = parseFloat(row.preTest) || 0;
                         const vWU = parseFloat(row.warmingUp) || 0;
-                        const isWuVoid = vPre <= 50 && vWU > 0;
+                        const isWuVoid = !isModul2 && vPre <= 50 && vWU > 0;
                         const asprakCode = row.assistantCode || getAssistantCodeForStudent(row.nim, row.name);
                         const asstProfile = getAssistantByCode(asprakCode);
                         const enrollVal = row.enrollLms || "";
@@ -2396,75 +2515,133 @@ export default function AssistantDashboard() {
                                 <option value="SAKIT">SAKIT</option>
                               </select>
                             </td>
-                            <td className="px-2 py-2">
-                              <input
-                                type="text"
-                                value={row.warmingUp}
-                                disabled={gradeLocked}
-                                onChange={(e) => handleGradeChange(originalIdx, "warmingUp", e.target.value)}
-                                placeholder="0"
-                                className={`w-full bg-slate-50 dark:bg-neutral-900 border rounded px-2 py-1 text-right font-mono text-xs focus:border-purple-500 ${
-                                  isWuVoid
-                                    ? "border-amber-400 dark:border-amber-600/80 line-through text-slate-400 dark:text-neutral-500 bg-amber-50/50 dark:bg-amber-950/20"
-                                    : "border-slate-200 dark:border-neutral-700 text-slate-900 dark:text-white"
-                                }`}
-                                title={isWuVoid ? "Nilai Warming Up dihitung 0 karena nilai Pre-Test ≤ 50" : undefined}
-                              />
-                              {isWuVoid && (
-                                <span className="block text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold text-right mt-0.5 leading-none">
-                                  Hangus (Pre ≤ 50)
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              <input
-                                type="text"
-                                value={row.preTest}
-                                disabled={gradeLocked}
-                                onChange={(e) => handleGradeChange(originalIdx, "preTest", e.target.value)}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                              />
-                            </td>
-                            <td className="px-2 py-2">
-                              <input
-                                type="text"
-                                value={row.practice}
-                                disabled={gradeLocked}
-                                onChange={(e) => handleGradeChange(originalIdx, "practice", e.target.value)}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                              />
-                            </td>
-                            <td className="px-2 py-2">
-                              <input
-                                type="text"
-                                value={row.jurnal}
-                                disabled={gradeLocked}
-                                onChange={(e) => handleGradeChange(originalIdx, "jurnal", e.target.value)}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                              />
-                            </td>
-                            <td className="px-2 py-2">
-                              <input
-                                type="text"
-                                value={row.postTest}
-                                disabled={gradeLocked}
-                                onChange={(e) => handleGradeChange(originalIdx, "postTest", e.target.value)}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                              />
-                            </td>
-                            <td className={`px-4 py-2.5 text-right font-mono font-bold text-sm ${
-                              isKecurangan
-                                ? "text-rose-600 dark:text-rose-400"
-                                : isTidakMengumpulkan
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-purple-700 dark:text-purple-400"
-                            }`}>
-                              {calcFinalScore(row)}
-                            </td>
+                            {isModul2 ? (
+                              <>
+                                {/* MT A (50%) -> disimpan di row.warmingUp untuk Modul 2 */}
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.warmingUp}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "warmingUp", e.target.value)}
+                                    placeholder="-"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2.5 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                    title="Nilai MT A (Bobot 50%)"
+                                  />
+                                </td>
+                                {/* MT B (50%) -> disimpan di row.preTest untuk Modul 2 */}
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.preTest}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "preTest", e.target.value)}
+                                    placeholder="-"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2.5 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                    title="Nilai MT B (Bobot 50%)"
+                                  />
+                                </td>
+                                {/* Nilai Total MT A & MT B (50:50, Remedial TIDAK dihitung) */}
+                                <td
+                                  className={`px-4 py-2.5 text-right font-mono font-extrabold text-sm ${
+                                    isKecurangan
+                                      ? "text-rose-600 dark:text-rose-400"
+                                      : isTidakMengumpulkan
+                                      ? "text-amber-600 dark:text-amber-400"
+                                      : "text-emerald-700 dark:text-emerald-400"
+                                  }`}
+                                  title="50% MT A + 50% MT B (Nilai Remedial tidak dikalkulasikan)"
+                                >
+                                  {row.warmingUp === "" && row.preTest === "" && !row.abnormalStatus
+                                    ? "-"
+                                    : calcFinalScore(row, 2)}
+                                </td>
+                                {/* Nilai Remedial -> disimpan di row.practice untuk Modul 2, TIDAK dikalkulasikan */}
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.practice}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "practice", e.target.value)}
+                                    placeholder="-"
+                                    className="w-full bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1 text-right font-mono text-xs text-amber-900 dark:text-amber-200 focus:border-amber-500"
+                                    title="Nilai Remedial (Hanya pencatatan, tidak masuk kalkulasi Nilai Total MT A & MT B)"
+                                  />
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="px-2 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.warmingUp}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "warmingUp", e.target.value)}
+                                    placeholder="0"
+                                    className={`w-full bg-slate-50 dark:bg-neutral-900 border rounded px-2 py-1 text-right font-mono text-xs focus:border-purple-500 ${
+                                      isWuVoid
+                                        ? "border-amber-400 dark:border-amber-600/80 line-through text-slate-400 dark:text-neutral-500 bg-amber-50/50 dark:bg-amber-950/20"
+                                        : "border-slate-200 dark:border-neutral-700 text-slate-900 dark:text-white"
+                                    }`}
+                                    title={isWuVoid ? "Nilai Warming Up dihitung 0 karena nilai Pre-Test ≤ 50" : undefined}
+                                  />
+                                  {isWuVoid && (
+                                    <span className="block text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold text-right mt-0.5 leading-none">
+                                      Hangus (Pre ≤ 50)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-2 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.preTest}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "preTest", e.target.value)}
+                                    placeholder="0"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                  />
+                                </td>
+                                <td className="px-2 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.practice}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "practice", e.target.value)}
+                                    placeholder="0"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                  />
+                                </td>
+                                <td className="px-2 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.jurnal}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "jurnal", e.target.value)}
+                                    placeholder="0"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                  />
+                                </td>
+                                <td className="px-2 py-2">
+                                  <input
+                                    type="text"
+                                    value={row.postTest}
+                                    disabled={gradeLocked}
+                                    onChange={(e) => handleGradeChange(originalIdx, "postTest", e.target.value)}
+                                    placeholder="0"
+                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                  />
+                                </td>
+                                <td className={`px-4 py-2.5 text-right font-mono font-bold text-sm ${
+                                  isKecurangan
+                                    ? "text-rose-600 dark:text-rose-400"
+                                    : isTidakMengumpulkan
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-purple-700 dark:text-purple-400"
+                                }`}>
+                                  {calcFinalScore(row, selectedGradeModul)}
+                                </td>
+                              </>
+                            )}
                             <td className="px-3 py-2.5 text-center">
                               <select
                                 value={row.abnormalStatus || ""}

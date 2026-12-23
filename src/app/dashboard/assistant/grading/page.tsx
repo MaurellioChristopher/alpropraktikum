@@ -26,16 +26,16 @@ interface GradeRow {
 }
 
 // Convert Moodle student data to GradeRow
-const getStudentsByClassCode = (classCode: string): GradeRow[] => {
+const getStudentsByClassCode = (classCode: string, emptyScores = false): GradeRow[] => {
   const students = MOODLE_STUDENTS_BY_CLASS[classCode] || [];
   return students.map((s) => ({
     nim: s.nim,
     name: s.name,
-    warmingUp: s.warmingUp !== null && s.warmingUp !== undefined ? s.warmingUp.toString() : "",
-    preTest: s.preTest !== null && s.preTest !== undefined ? s.preTest.toString() : "",
-    practice: s.practice !== null && s.practice !== undefined ? s.practice.toString() : "",
-    jurnal: s.jurnal !== null && s.jurnal !== undefined ? s.jurnal.toString() : "",
-    postTest: s.postTest !== null && s.postTest !== undefined ? s.postTest.toString() : "",
+    warmingUp: !emptyScores && s.warmingUp !== null && s.warmingUp !== undefined ? s.warmingUp.toString() : "",
+    preTest: !emptyScores && s.preTest !== null && s.preTest !== undefined ? s.preTest.toString() : "",
+    practice: !emptyScores && s.practice !== null && s.practice !== undefined ? s.practice.toString() : "",
+    jurnal: !emptyScores && s.jurnal !== null && s.jurnal !== undefined ? s.jurnal.toString() : "",
+    postTest: !emptyScores && s.postTest !== null && s.postTest !== undefined ? s.postTest.toString() : "",
     status: "idle",
     assistantCode: s.assistantCode,
     group: s.group,
@@ -46,9 +46,14 @@ const getStudentsByClassCode = (classCode: string): GradeRow[] => {
 
 export default function GradingDashboard() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [selectedModul, setSelectedModul] = useState<1 | 2 | 3>(1);
   const [selectedClass, setSelectedClass] = useState("SI5001");
-  const [classDataStore, setClassDataStore] = useState<Record<string, GradeRow[]>>({
-    SI5001: getStudentsByClassCode("SI5001"),
+  const [modulDataStore, setModulDataStore] = useState<
+    Record<1 | 2 | 3, Record<string, GradeRow[]>>
+  >({
+    1: { SI5001: getStudentsByClassCode("SI5001", false) },
+    2: { SI5001: getStudentsByClassCode("SI5001", true) },
+    3: { SI5001: getStudentsByClassCode("SI5001", true) },
   });
   const [locked, setLocked] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -58,25 +63,30 @@ export default function GradingDashboard() {
   useEffect(() => {
     fetchStudentGradesFromDb().then((rows) => {
       if (!rows || rows.length === 0) return;
-      const m1Rows = rows.filter((r) => r.modul === 1);
-      if (m1Rows.length === 0) return;
-      setClassDataStore((prev) => {
-        const next = { ...prev };
-        for (const r of m1Rows) {
-          const list = [...(next[r.classCode] || getStudentsByClassCode(r.classCode))];
+      setModulDataStore((prev) => {
+        const next: Record<1 | 2 | 3, Record<string, GradeRow[]>> = {
+          1: { ...prev[1] },
+          2: { ...prev[2] },
+          3: { ...prev[3] },
+        };
+        for (const r of rows) {
+          const m = (r.modul === 2 ? 2 : r.modul === 3 ? 3 : 1) as 1 | 2 | 3;
+          const list = [
+            ...(next[m][r.classCode] || getStudentsByClassCode(r.classCode, m !== 1)),
+          ];
           const i = list.findIndex((s) => s.nim === r.nim);
           if (i >= 0) {
             list[i] = {
               ...list[i],
               enrollLms: r.enrollLms ?? list[i].enrollLms,
               absensi: r.absensi ?? list[i].absensi,
-              warmingUp: r.warmingUp || list[i].warmingUp,
-              preTest: r.preTest || list[i].preTest,
-              practice: r.practice || list[i].practice,
-              jurnal: r.jurnal || list[i].jurnal,
-              postTest: r.postTest || list[i].postTest,
+              warmingUp: m === 1 ? r.warmingUp || list[i].warmingUp : r.warmingUp,
+              preTest: m === 1 ? r.preTest || list[i].preTest : r.preTest,
+              practice: m === 1 ? r.practice || list[i].practice : r.practice,
+              jurnal: m === 1 ? r.jurnal || list[i].jurnal : r.jurnal,
+              postTest: m === 1 ? r.postTest || list[i].postTest : r.postTest,
             };
-            next[r.classCode] = list;
+            next[m][r.classCode] = list;
           }
         }
         return next;
@@ -86,24 +96,50 @@ export default function GradingDashboard() {
 
   const handleSyncLMS = async () => {
     setIsSyncing(true);
-    setSyncStatus("Menghubungkan ke LMS...");
+    setSyncStatus(`Menarik nilai Modul ${selectedModul} dari LMS...`);
     try {
+      const storedToken =
+        typeof window !== "undefined" ? localStorage.getItem("EDM_LMS_TOKEN") || undefined : undefined;
       const res = await fetch("/api/lms/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ classCode: selectedClass }),
+        body: JSON.stringify({
+          classCode: selectedClass,
+          modul: selectedModul,
+          token: storedToken,
+        }),
       });
       const data = await res.json();
       if (data.success && data.updatedGrades && data.updatedGrades[selectedClass]) {
-        const liveList = data.updatedGrades[selectedClass].map((s: any) => ({
-          ...s,
-          status: "saved" as const,
-        }));
-        setClassDataStore((prev) => ({
-          ...prev,
-          [selectedClass]: liveList,
-        }));
-        setSyncStatus("✓ Berhasil disinkronkan");
+        const incomingRows: any[] = data.updatedGrades[selectedClass];
+        const byNim = new Map(incomingRows.map((r) => [String(r.nim).trim(), r]));
+        setModulDataStore((prev) => {
+          const baseList =
+            prev[selectedModul][selectedClass] ||
+            getStudentsByClassCode(selectedClass, selectedModul !== 1);
+          const merged = baseList.map((row) => {
+            const inc = byNim.get(String(row.nim).trim());
+            if (!inc) return row;
+            return {
+              ...row,
+              enrollLms: inc.enrollLms || row.enrollLms,
+              warmingUp: inc.warmingUp ?? row.warmingUp,
+              preTest: inc.preTest ?? row.preTest,
+              practice: inc.practice ?? row.practice,
+              jurnal: inc.jurnal ?? row.jurnal,
+              postTest: inc.postTest ?? row.postTest,
+              status: "saved" as const,
+            };
+          });
+          return {
+            ...prev,
+            [selectedModul]: {
+              ...prev[selectedModul],
+              [selectedClass]: merged,
+            },
+          };
+        });
+        setSyncStatus(`✓ Modul ${selectedModul} berhasil disinkronkan`);
         setTimeout(() => setSyncStatus(null), 3500);
       } else {
         setSyncStatus(data.error || "Gagal sinkronisasi");
@@ -115,25 +151,44 @@ export default function GradingDashboard() {
     }
   };
 
-  const currentGrades = classDataStore[selectedClass] || getStudentsByClassCode(selectedClass);
+  const currentGrades =
+    modulDataStore[selectedModul][selectedClass] ||
+    getStudentsByClassCode(selectedClass, selectedModul !== 1);
 
   const handleClassChange = (newCode: string) => {
     setSelectedClass(newCode);
-    if (!classDataStore[newCode]) {
-      setClassDataStore(prev => ({
+    setModulDataStore((prev) => {
+      if (prev[selectedModul][newCode]) return prev;
+      return {
         ...prev,
-        [newCode]: getStudentsByClassCode(newCode)
-      }));
-    }
+        [selectedModul]: {
+          ...prev[selectedModul],
+          [newCode]: getStudentsByClassCode(newCode, selectedModul !== 1),
+        },
+      };
+    });
   };
 
-  const calcFinal = (wu: string, pre: string, prac: string, jur: string, post: string) => {
+  const calcFinal = (
+    wu: string,
+    pre: string,
+    prac: string,
+    jur: string,
+    post: string,
+    modul: 1 | 2 | 3 = selectedModul
+  ) => {
+    if (modul === 2) {
+      const mtA = parseFloat(wu) || 0;
+      const mtB = parseFloat(pre) || 0;
+      // Modul 2: MT A (50%) + MT B (50%), Remedial (prac) tidak dikalkulasikan
+      return ((mtA * 0.50) + (mtB * 0.50)).toFixed(2);
+    }
     const vWU = parseFloat(wu) || 0;
     const vPre = parseFloat(pre) || 0;
     const vPrac = parseFloat(prac) || 0;
     const vJur = parseFloat(jur) || 0;
     const vPost = parseFloat(post) || 0;
-    
+
     // Aturan Resmi EDM: Jika nilai Pre-Test <= 50, maka nilai Warming Up/TP menjadi 0
     const effectiveWU = vPre <= 50 ? 0 : vWU;
 
@@ -141,23 +196,31 @@ export default function GradingDashboard() {
     return ((effectiveWU * 0.05) + (vPre * 0.20) + (vPrac * 0.15) + (vJur * 0.20) + (vPost * 0.40)).toFixed(2);
   };
 
-  const handleInputChange = (idx: number, field: keyof GradeRow, value: string) => {
+  const handleInputChange = (nim: string, field: keyof GradeRow, value: string) => {
     if (locked) return;
     if (value !== "" && isNaN(Number(value))) return;
     const num = Number(value);
     if (num > 100) return;
 
+    const idx = currentGrades.findIndex((g) => g.nim === nim);
+    if (idx < 0) return;
+
     const updated = [...currentGrades];
     updated[idx] = { ...updated[idx], [field]: value, status: "saving" };
 
-    setClassDataStore(prev => ({
+    const activeModul = selectedModul;
+    const activeCls = selectedClass;
+    setModulDataStore((prev) => ({
       ...prev,
-      [selectedClass]: updated
+      [activeModul]: {
+        ...prev[activeModul],
+        [activeCls]: updated,
+      },
     }));
 
     void upsertStudentGradeToDb({
-      modul: 1,
-      classCode: selectedClass,
+      modul: activeModul,
+      classCode: activeCls,
       nim: updated[idx].nim,
       name: updated[idx].name,
       assistantCode: updated[idx].assistantCode,
@@ -172,17 +235,67 @@ export default function GradingDashboard() {
     });
 
     setTimeout(() => {
-      setClassDataStore(prev => {
-        const list = [...(prev[selectedClass] || [])];
-        if (list[idx] && list[idx].status === "saving") {
-          list[idx] = { ...list[idx], status: "saved" };
+      setModulDataStore((prev) => {
+        const list = [...(prev[activeModul][activeCls] || [])];
+        const targetIdx = list.findIndex((g) => g.nim === nim);
+        if (targetIdx >= 0 && list[targetIdx].status === "saving") {
+          list[targetIdx] = { ...list[targetIdx], status: "saved" };
         }
-        return { ...prev, [selectedClass]: list };
+        return {
+          ...prev,
+          [activeModul]: {
+            ...prev[activeModul],
+            [activeCls]: list,
+          },
+        };
       });
     }, 400);
   };
 
   const exportCSV = () => {
+    if (selectedModul === 2) {
+      const headers = [
+        "NIM",
+        "Nama Lengkap",
+        "Kelas",
+        "Asprak",
+        "Grup",
+        "Enroll LMS",
+        "Absensi",
+        "MT A (50%)",
+        "MT B (50%)",
+        "Nilai Total (MT A & MT B)",
+        "Nilai Remedial (Tidak Dikalkulasi)",
+      ];
+      const rows = currentGrades.map((r) => {
+        const asprakCode = r.assistantCode || getAssistantCodeForStudent(r.nim, r.name);
+        return [
+          `"${r.nim}"`,
+          `"${r.name}"`,
+          `"${selectedClass}"`,
+          `"${asprakCode}"`,
+          `"${r.group || "-"}"`,
+          `"${r.enrollLms || "-"}"`,
+          `"${r.absensi || "-"}"`,
+          r.warmingUp || "0",
+          r.preTest || "0",
+          calcFinal(r.warmingUp, r.preTest, r.practice, r.jurnal, r.postTest, 2),
+          r.practice || "-",
+        ];
+      });
+      const csvContent =
+        "data:text/csv;charset=utf-8," +
+        [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `Nilai_Alpro_Modul2_MT_${selectedClass}_LMS_Telkom.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
     const headers = [
       "NIM",
       "Nama Lengkap",
@@ -264,8 +377,13 @@ export default function GradingDashboard() {
                 Praktikan<span className="text-orange-500">.</span>
               </h1>
               <p className="text-xs text-slate-500 dark:text-neutral-400 font-mono mt-1">
-                Bobot Resmi EDM: Warming Up/TP (5%), Pre-Test (20%), Practice (15%), Jurnal (20%), Post-Test (40%) • Ketentuan: Jika Pre-Test ≤ 50, maka nilai Warming Up = 0.
+                {selectedModul === 2
+                  ? "Bobot Resmi Modul 2 (Mid Test): MT A (50%) + MT B (50%) = Nilai Total (MT A & MT B) • Nilai Remedial tetap tercatat namun TIDAK masuk kalkulasi."
+                  : "Bobot Resmi EDM: Warming Up/TP (5%), Pre-Test (20%), Practice (15%), Jurnal (20%), Post-Test (40%) • Ketentuan: Jika Pre-Test ≤ 50, maka nilai Warming Up = 0."}
               </p>
+              {syncStatus && (
+                <p className="text-xs font-mono font-bold text-purple-700 mt-1">{syncStatus}</p>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -317,11 +435,14 @@ export default function GradingDashboard() {
             {/* Modul selector */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">Modul</span>
-              <select className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs font-bold font-mono text-slate-800 dark:text-white focus:outline-none cursor-pointer">
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
+              <select
+                value={selectedModul}
+                onChange={(e) => setSelectedModul(Number(e.target.value) as 1 | 2 | 3)}
+                className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs font-bold font-mono text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+              >
+                <option value={1}>Modul 1</option>
+                <option value={2}>Modul 2 (MT A &amp; MT B)</option>
+                <option value={3}>Modul 3</option>
               </select>
             </div>
 
@@ -421,22 +542,52 @@ export default function GradingDashboard() {
                   <th className="pb-3 text-center w-12">Grup</th>
                   <th className="pb-3 text-center w-20">Enroll</th>
                   <th className="pb-3 text-center w-24">Absensi</th>
-                  <th className="pb-3 text-center w-24">Warming Up<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">5%</span></th>
-                  <th className="pb-3 text-center w-20">Pre-Test<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">20%</span></th>
-                  <th className="pb-3 text-center w-20">Practice<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">15%</span></th>
-                  <th className="pb-3 text-center w-20">Jurnal<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">20%</span></th>
-                  <th className="pb-3 text-center w-20">Post-Test<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">40%</span></th>
-                  <th className="pb-3 text-center w-20">Akhir</th>
+                  {selectedModul === 2 ? (
+                    <>
+                      <th className="pb-3 text-center w-24">
+                        MT A<br />
+                        <span className="text-[10px] font-bold text-purple-600">50%</span>
+                      </th>
+                      <th className="pb-3 text-center w-24">
+                        MT B<br />
+                        <span className="text-[10px] font-bold text-purple-600">50%</span>
+                      </th>
+                      <th className="pb-3 text-center w-28">
+                        Nilai Total<br />
+                        <span className="text-[10px] font-bold text-emerald-600">MT A &amp; MT B</span>
+                      </th>
+                      <th className="pb-3 text-center w-28">
+                        Remedial<br />
+                        <span className="text-[10px] font-bold text-amber-600">Tdk Dikalkulasi</span>
+                      </th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="pb-3 text-center w-24">Warming Up<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">5%</span></th>
+                      <th className="pb-3 text-center w-20">Pre-Test<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">20%</span></th>
+                      <th className="pb-3 text-center w-20">Practice<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">15%</span></th>
+                      <th className="pb-3 text-center w-20">Jurnal<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">20%</span></th>
+                      <th className="pb-3 text-center w-20">Post-Test<br /><span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">40%</span></th>
+                      <th className="pb-3 text-center w-20">Akhir</th>
+                    </>
+                  )}
                   <th className="pb-3 text-center w-24">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                {filteredGrades.map((row, idx) => {
-                  const finalScore = calcFinal(row.warmingUp, row.preTest, row.practice, row.jurnal, row.postTest);
+                {filteredGrades.map((row) => {
+                  const finalScore = calcFinal(
+                    row.warmingUp,
+                    row.preTest,
+                    row.practice,
+                    row.jurnal,
+                    row.postTest,
+                    selectedModul
+                  );
                   const inisial = row.name.split(" ").map(w => w[0]).slice(0, 2).join("");
                   const vPre = parseFloat(row.preTest) || 0;
                   const vWU = parseFloat(row.warmingUp) || 0;
-                  const isWuVoid = vPre <= 50 && vWU > 0;
+                  const isWuVoid = selectedModul !== 2 && vPre <= 50 && vWU > 0;
                   const asprakCode = row.assistantCode || getAssistantCodeForStudent(row.nim, row.name);
                   const asstProfile = getAssistantByCode(asprakCode);
 
@@ -501,77 +652,124 @@ export default function GradingDashboard() {
                         </span>
                       </td>
 
-                      {/* Warming Up / TP */}
-                      <td className="py-3.5 px-2 text-center">
-                        <input
-                          type="text"
-                          value={row.warmingUp}
-                          placeholder="-"
-                          onChange={(e) => handleInputChange(idx, "warmingUp", e.target.value)}
-                          className={`w-14 py-1.5 bg-slate-50 dark:bg-white/5 border rounded-xl text-center font-mono text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
-                            isWuVoid
-                              ? "border-amber-400 dark:border-amber-600/80 line-through text-slate-400 dark:text-neutral-500 bg-amber-50/50 dark:bg-amber-950/20"
-                              : "border-slate-200 dark:border-white/10 text-slate-800 dark:text-white"
-                          }`}
-                          title={isWuVoid ? "Nilai Warming Up dihitung 0 karena nilai Pre-Test ≤ 50" : undefined}
-                        />
-                        {isWuVoid && (
-                          <span className="block text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold mt-0.5">
-                            Hangus
-                          </span>
-                        )}
-                      </td>
+                      {selectedModul === 2 ? (
+                        <>
+                          {/* MT A (50%) */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.warmingUp}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "warmingUp", e.target.value)}
+                              className="w-16 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
 
-                      {/* Pre-Test */}
-                      <td className="py-3.5 px-2 text-center">
-                        <input
-                          type="text"
-                          value={row.preTest}
-                          placeholder="-"
-                          onChange={(e) => handleInputChange(idx, "preTest", e.target.value)}
-                          className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
-                        />
-                      </td>
+                          {/* MT B (50%) */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.preTest}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "preTest", e.target.value)}
+                              className="w-16 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
 
-                      {/* Practice */}
-                      <td className="py-3.5 px-2 text-center">
-                        <input
-                          type="text"
-                          value={row.practice}
-                          placeholder="-"
-                          onChange={(e) => handleInputChange(idx, "practice", e.target.value)}
-                          className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
-                        />
-                      </td>
+                          {/* Nilai Total MT A & MT B */}
+                          <td className="py-3.5 px-2 text-center">
+                            <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-mono font-bold text-xs">
+                              {row.warmingUp === "" && row.preTest === "" ? "-" : finalScore}
+                            </span>
+                          </td>
 
-                      {/* Jurnal */}
-                      <td className="py-3.5 px-2 text-center">
-                        <input
-                          type="text"
-                          value={row.jurnal}
-                          placeholder="-"
-                          onChange={(e) => handleInputChange(idx, "jurnal", e.target.value)}
-                          className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
-                        />
-                      </td>
+                          {/* Remedial (Tidak Dikalkulasi) */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.practice}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "practice", e.target.value)}
+                              className="w-16 py-1.5 bg-amber-50/60 border border-amber-200 rounded-xl text-center font-mono text-xs font-semibold text-amber-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              title="Nilai Remedial (Tidak masuk kalkulasi Nilai Total MT A & MT B)"
+                            />
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          {/* Warming Up / TP */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.warmingUp}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "warmingUp", e.target.value)}
+                              className={`w-14 py-1.5 bg-slate-50 dark:bg-white/5 border rounded-xl text-center font-mono text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-purple-500 ${
+                                isWuVoid
+                                  ? "border-amber-400 dark:border-amber-600/80 line-through text-slate-400 dark:text-neutral-500 bg-amber-50/50 dark:bg-amber-950/20"
+                                  : "border-slate-200 dark:border-white/10 text-slate-800 dark:text-white"
+                              }`}
+                              title={isWuVoid ? "Nilai Warming Up dihitung 0 karena nilai Pre-Test ≤ 50" : undefined}
+                            />
+                            {isWuVoid && (
+                              <span className="block text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold mt-0.5">
+                                Hangus
+                              </span>
+                            )}
+                          </td>
 
-                      {/* Post-test */}
-                      <td className="py-3.5 px-2 text-center">
-                        <input
-                          type="text"
-                          value={row.postTest}
-                          placeholder="-"
-                          onChange={(e) => handleInputChange(idx, "postTest", e.target.value)}
-                          className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
-                        />
-                      </td>
+                          {/* Pre-Test */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.preTest}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "preTest", e.target.value)}
+                              className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
 
-                      {/* Akhir */}
-                      <td className="py-3.5 px-2 text-center">
-                        <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-mono font-bold text-xs">
-                          {finalScore}
-                        </span>
-                      </td>
+                          {/* Practice */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.practice}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "practice", e.target.value)}
+                              className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
+
+                          {/* Jurnal */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.jurnal}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "jurnal", e.target.value)}
+                              className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
+
+                          {/* Post-test */}
+                          <td className="py-3.5 px-2 text-center">
+                            <input
+                              type="text"
+                              value={row.postTest}
+                              placeholder="-"
+                              onChange={(e) => handleInputChange(row.nim, "postTest", e.target.value)}
+                              className="w-14 py-1.5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          </td>
+
+                          {/* Akhir */}
+                          <td className="py-3.5 px-2 text-center">
+                            <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-mono font-bold text-xs">
+                              {finalScore}
+                            </span>
+                          </td>
+                        </>
+                      )}
 
                       {/* Aksi matching Image 3 */}
                       <td className="py-3.5 pl-2 text-center">
