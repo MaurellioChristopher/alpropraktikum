@@ -260,6 +260,17 @@ export default function GradingDashboard() {
     }, 400);
   };
 
+  const formatRawScoreFromPct = (pctStr: string, maxScore: number): string | null => {
+    if (pctStr === "" || pctStr === undefined || pctStr === null) return null;
+    const pct = parseFloat(pctStr);
+    if (!Number.isFinite(pct)) return null;
+    const raw = Math.round(((pct / 100) * maxScore) * 100) / 100;
+    const cleanRaw = Number.isInteger(raw)
+      ? String(raw)
+      : raw.toFixed(2).replace(/\.?0+$/, "");
+    return `${cleanRaw}/${maxScore}`;
+  };
+
   const exportCSV = () => {
     if (selectedModul === 2) {
       const headers = [
@@ -271,7 +282,9 @@ export default function GradingDashboard() {
         "Enroll LMS",
         "Absensi",
         "MT A (50%)",
+        "MT A Asli (/21)",
         "MT B (50%)",
+        "MT B Asli (/20)",
         "Nilai Total (MT A & MT B)",
         "Nilai Remedial (Tidak Dikalkulasi)",
       ];
@@ -286,7 +299,9 @@ export default function GradingDashboard() {
           `"${r.enrollLms || "-"}"`,
           `"${r.absensi || "-"}"`,
           r.warmingUp || "0",
+          `"${formatRawScoreFromPct(r.warmingUp, 21) || "-"}"`,
           r.preTest || "0",
+          `"${formatRawScoreFromPct(r.preTest, 20) || "-"}"`,
           calcFinal(r.warmingUp, r.preTest, r.practice, r.jurnal, r.postTest, 2),
           r.practice || "-",
         ];
@@ -552,13 +567,13 @@ export default function GradingDashboard() {
                   <th className="pb-3 text-center w-24">Absensi</th>
                   {selectedModul === 2 ? (
                     <>
-                      <th className="pb-3 text-center w-24">
+                      <th className="pb-3 text-center w-32">
                         MT A<br />
-                        <span className="text-[10px] font-bold text-purple-600">50%</span>
+                        <span className="text-[10px] font-bold text-purple-600">50% • /21</span>
                       </th>
-                      <th className="pb-3 text-center w-24">
+                      <th className="pb-3 text-center w-32">
                         MT B<br />
-                        <span className="text-[10px] font-bold text-purple-600">50%</span>
+                        <span className="text-[10px] font-bold text-purple-600">50% • /20</span>
                       </th>
                       <th className="pb-3 text-center w-28">
                         Nilai Total<br />
@@ -662,26 +677,48 @@ export default function GradingDashboard() {
 
                       {selectedModul === 2 ? (
                         <>
-                          {/* MT A (50%) */}
+                          {/* MT A (50%) — skala 0-100 & skor asli /21 */}
                           <td className="py-3.5 px-2 text-center">
-                            <input
-                              type="text"
-                              value={row.warmingUp}
-                              placeholder="-"
-                              onChange={(e) => handleInputChange(row.nim, "warmingUp", e.target.value)}
-                              className="w-16 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                            />
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              <input
+                                type="text"
+                                value={row.warmingUp}
+                                placeholder="-"
+                                onChange={(e) => handleInputChange(row.nim, "warmingUp", e.target.value)}
+                                className="w-14 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                title="Nilai MT A skala 0–100 (Bobot 50%)"
+                              />
+                              {formatRawScoreFromPct(row.warmingUp, 21) && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-purple-50 border border-purple-200 text-[10px] font-mono font-bold text-purple-700 whitespace-nowrap"
+                                  title="Skor asli di CeLOE (maks 21)"
+                                >
+                                  {formatRawScoreFromPct(row.warmingUp, 21)}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
-                          {/* MT B (50%) */}
+                          {/* MT B (50%) — skala 0-100 & skor asli /20 */}
                           <td className="py-3.5 px-2 text-center">
-                            <input
-                              type="text"
-                              value={row.preTest}
-                              placeholder="-"
-                              onChange={(e) => handleInputChange(row.nim, "preTest", e.target.value)}
-                              className="w-16 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                            />
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              <input
+                                type="text"
+                                value={row.preTest}
+                                placeholder="-"
+                                onChange={(e) => handleInputChange(row.nim, "preTest", e.target.value)}
+                                className="w-14 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-mono text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                title="Nilai MT B skala 0–100 (Bobot 50%)"
+                              />
+                              {formatRawScoreFromPct(row.preTest, 20) && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-purple-50 border border-purple-200 text-[10px] font-mono font-bold text-purple-700 whitespace-nowrap"
+                                  title="Skor asli di CeLOE (maks 20)"
+                                >
+                                  {formatRawScoreFromPct(row.preTest, 20)}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Nilai Total MT A & MT B */}

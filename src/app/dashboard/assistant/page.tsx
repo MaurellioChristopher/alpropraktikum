@@ -1111,6 +1111,17 @@ export default function AssistantDashboard() {
     return ((effectiveWU * 0.05) + (pre * 0.20) + (prac * 0.15) + (jur * 0.20) + (post * 0.40)).toFixed(2);
   };
 
+  const formatRawScoreFromPct = (pctStr: string, maxScore: number): string | null => {
+    if (pctStr === "" || pctStr === undefined || pctStr === null) return null;
+    const pct = parseFloat(pctStr);
+    if (!Number.isFinite(pct)) return null;
+    const raw = Math.round(((pct / 100) * maxScore) * 100) / 100;
+    const cleanRaw = Number.isInteger(raw)
+      ? String(raw)
+      : raw.toFixed(2).replace(/\.?0+$/, "");
+    return `${cleanRaw}/${maxScore}`;
+  };
+
   const handleExportCSV = () => {
     const list = getActiveModuleGrades(selectedClassCode, selectedGradeModul);
     if (selectedGradeModul === 2) {
@@ -1123,7 +1134,9 @@ export default function AssistantDashboard() {
         "Enroll LMS",
         "Absensi",
         "MT A (50%)",
+        "MT A Asli (/21)",
         "MT B (50%)",
+        "MT B Asli (/20)",
         "Nilai Total (MT A & MT B)",
         "Nilai Remedial (Tidak Dikalkulasi)",
         "Keterangan",
@@ -1139,7 +1152,9 @@ export default function AssistantDashboard() {
           `"${r.enrollLms || "-"}"`,
           `"${r.absensi || "-"}"`,
           r.warmingUp || "0",
+          `"${formatRawScoreFromPct(r.warmingUp, 21) || "-"}"`,
           r.preTest || "0",
+          `"${formatRawScoreFromPct(r.preTest, 20) || "-"}"`,
           calcFinalScore(r, 2),
           r.practice || "-",
           `"${r.abnormalStatus === "TIDAK_MENGUMPULKAN" ? "Tidak Mengumpulkan (0%)" : r.abnormalStatus === "KECURANGAN" ? "Kecurangan (0%)" : "Normal"}"`,
@@ -2416,8 +2431,8 @@ export default function AssistantDashboard() {
                       <th className="px-2.5 py-3.5 text-center text-purple-200">Absensi M{selectedGradeModul}</th>
                       {isModul2 ? (
                         <>
-                          <th className="px-3 py-3.5 text-right w-28 text-purple-200">MT A (50%)</th>
-                          <th className="px-3 py-3.5 text-right w-28 text-purple-200">MT B (50%)</th>
+                          <th className="px-3 py-3.5 text-right w-40 text-purple-200">MT A (50% • /21)</th>
+                          <th className="px-3 py-3.5 text-right w-40 text-purple-200">MT B (50% • /20)</th>
                           <th className="px-4 py-3.5 text-right text-emerald-300">Nilai Total (MT A &amp; MT B)</th>
                           <th className="px-3 py-3.5 text-right w-32 text-amber-200">Remedial (Tdk Dikalkulasi)</th>
                         </>
@@ -2523,29 +2538,49 @@ export default function AssistantDashboard() {
                             </td>
                             {isModul2 ? (
                               <>
-                                {/* MT A (50%) -> disimpan di row.warmingUp untuk Modul 2 */}
+                                {/* MT A (50%) -> disimpan di row.warmingUp untuk Modul 2 (skala asli CeLOE /21) */}
                                 <td className="px-3 py-2">
-                                  <input
-                                    type="text"
-                                    value={row.warmingUp}
-                                    disabled={gradeLocked}
-                                    onChange={(e) => handleGradeChange(originalIdx, "warmingUp", e.target.value)}
-                                    placeholder="-"
-                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2.5 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                                    title="Nilai MT A (Bobot 50%)"
-                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={row.warmingUp}
+                                      disabled={gradeLocked}
+                                      onChange={(e) => handleGradeChange(originalIdx, "warmingUp", e.target.value)}
+                                      placeholder="-"
+                                      className="w-16 bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                      title="Nilai MT A skala 0–100 (Bobot 50%)"
+                                    />
+                                    {formatRawScoreFromPct(row.warmingUp, 21) && (
+                                      <span
+                                        className="shrink-0 px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/60 text-[10px] font-mono font-bold text-purple-700 dark:text-purple-300 whitespace-nowrap"
+                                        title="Skor asli di CeLOE (maks 21)"
+                                      >
+                                        {formatRawScoreFromPct(row.warmingUp, 21)}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
-                                {/* MT B (50%) -> disimpan di row.preTest untuk Modul 2 */}
+                                {/* MT B (50%) -> disimpan di row.preTest untuk Modul 2 (skala asli CeLOE /20) */}
                                 <td className="px-3 py-2">
-                                  <input
-                                    type="text"
-                                    value={row.preTest}
-                                    disabled={gradeLocked}
-                                    onChange={(e) => handleGradeChange(originalIdx, "preTest", e.target.value)}
-                                    placeholder="-"
-                                    className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2.5 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
-                                    title="Nilai MT B (Bobot 50%)"
-                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={row.preTest}
+                                      disabled={gradeLocked}
+                                      onChange={(e) => handleGradeChange(originalIdx, "preTest", e.target.value)}
+                                      placeholder="-"
+                                      className="w-16 bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded px-2 py-1 text-right font-mono text-xs text-slate-900 dark:text-white focus:border-purple-500"
+                                      title="Nilai MT B skala 0–100 (Bobot 50%)"
+                                    />
+                                    {formatRawScoreFromPct(row.preTest, 20) && (
+                                      <span
+                                        className="shrink-0 px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/60 text-[10px] font-mono font-bold text-purple-700 dark:text-purple-300 whitespace-nowrap"
+                                        title="Skor asli di CeLOE (maks 20)"
+                                      >
+                                        {formatRawScoreFromPct(row.preTest, 20)}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 {/* Nilai Total MT A & MT B (50:50, Remedial TIDAK dihitung) */}
                                 <td
