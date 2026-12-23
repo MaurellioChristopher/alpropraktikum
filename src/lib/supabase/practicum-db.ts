@@ -157,8 +157,18 @@ export async function fetchStudentGradesFromDb(): Promise<DbStudentGradeOverride
   if (!isSupabaseConfigured()) return null;
   try {
     const supabase = createClient();
-    const { data, error } = await supabase.from("student_grades").select("*");
-    if (error || !data) return null;
+    // Ambil per modul (masing-masing maks 576 baris) agar tidak terpotong batas default 1.000 baris PostgREST Supabase
+    const [m1Res, m2Res, m3Res] = await Promise.all([
+      supabase.from("student_grades").select("*").eq("modul", 1).limit(1000),
+      supabase.from("student_grades").select("*").eq("modul", 2).limit(1000),
+      supabase.from("student_grades").select("*").eq("modul", 3).limit(1000),
+    ]);
+    if (m1Res.error && m2Res.error && m3Res.error) return null;
+    const data = [
+      ...(m1Res.data || []),
+      ...(m2Res.data || []),
+      ...(m3Res.data || []),
+    ];
     return data.map((row: any) => ({
       modul: row.modul as 1 | 2 | 3,
       classCode: row.class_code,

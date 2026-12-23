@@ -98,8 +98,10 @@ export default function GradingDashboard() {
     setIsSyncing(true);
     setSyncStatus(`Menarik nilai Modul ${selectedModul} dari LMS...`);
     try {
-      const storedToken =
+      const rawStoredToken =
         typeof window !== "undefined" ? localStorage.getItem("EDM_LMS_TOKEN") || undefined : undefined;
+      const storedToken =
+        rawStoredToken === "fc6d5658f31cb68d90907134703b5694" ? undefined : rawStoredToken;
       const res = await fetch("/api/lms/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,7 +127,12 @@ export default function GradingDashboard() {
               enrollLms: inc.enrollLms || row.enrollLms,
               warmingUp: inc.warmingUp ?? row.warmingUp,
               preTest: inc.preTest ?? row.preTest,
-              practice: inc.practice ?? row.practice,
+              practice:
+                selectedModul === 2
+                  ? inc.practice !== "" && inc.practice !== undefined
+                    ? inc.practice
+                    : row.practice
+                  : inc.practice ?? row.practice,
               jurnal: inc.jurnal ?? row.jurnal,
               postTest: inc.postTest ?? row.postTest,
               status: "saved" as const,
@@ -181,7 +188,8 @@ export default function GradingDashboard() {
       const mtA = parseFloat(wu) || 0;
       const mtB = parseFloat(pre) || 0;
       // Modul 2: MT A (50%) + MT B (50%), Remedial (prac) tidak dikalkulasikan
-      return ((mtA * 0.50) + (mtB * 0.50)).toFixed(2);
+      const avg = Math.round(((mtA + mtB) / 2 + Number.EPSILON) * 100) / 100;
+      return avg.toFixed(2);
     }
     const vWU = parseFloat(wu) || 0;
     const vPre = parseFloat(pre) || 0;

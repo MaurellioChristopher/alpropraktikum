@@ -3,9 +3,23 @@ import { createClient } from "@supabase/supabase-js";
 import { SI50_CLASSES } from "@/lib/si-classes";
 import { MOODLE_STUDENTS_BY_CLASS, LMS_ALPRO_METADATA } from "@/data/moodle-alpro-students";
 
-const DEFAULT_MOODLE_TOKEN = process.env.MOODLE_MOBILE_TOKEN || "fc6d5658f31cb68d90907134703b5694";
+const EXPIRED_LEGACY_TOKENS = new Set(["fc6d5658f31cb68d90907134703b5694"]);
+const ACTIVE_FALLBACK_TOKEN = "6c38aa62b4d58e4fee194f849e1d7562";
+const envMoodleToken = (process.env.MOODLE_MOBILE_TOKEN || "").trim();
+const DEFAULT_MOODLE_TOKEN =
+  envMoodleToken && !EXPIRED_LEGACY_TOKENS.has(envMoodleToken)
+    ? envMoodleToken
+    : ACTIVE_FALLBACK_TOKEN;
 const MOODLE_BASE_URL = process.env.MOODLE_LMS_URL || "https://lms.telkomuniversity.ac.id";
 const COURSE_ID = parseInt(process.env.MOODLE_ALPRO_COURSE_ID || "9963", 10);
+
+function resolveActiveToken(candidate?: string | null): string {
+  const clean = String(candidate || "").trim();
+  if (!clean || EXPIRED_LEGACY_TOKENS.has(clean)) {
+    return DEFAULT_MOODLE_TOKEN;
+  }
+  return clean;
+}
 
 interface MoodleGradeItem {
   itemname?: string;
@@ -45,8 +59,12 @@ function parseModul1GradeItems(gradeItems: MoodleGradeItem[]) {
     if (item.itemtype === "course" || item.itemtype === "category") continue;
     const name = item.itemname.trim();
     if (/dummy|draft/i.test(name)) continue;
-    // Jangan campur item Modul 2 / Modul 3 / Mid Test ke Modul 1
-    if (/\[\s*m2\s*\]|\bmodul\s*2\b|\[\s*m3\s*\]|\bmodul\s*3\b|\bmt\s*[-_]?\s*[ab]\b|mid\s*[-_]?\s*test|remed/i.test(name)) {
+    // Jangan campur item Modul 2 / Modul 3 / Micro Tutoring / Remedial ke Modul 1
+    if (
+      /\[\s*m2\s*\]|\bmodul\s*2\b|\[\s*m3\s*\]|\bmodul\s*3\b|\bmt\s*[12]?\s*[-_.:]?\s*[ab]\b|micro\s*tutoring|mid\s*[-_]?\s*test|remed/i.test(
+        name
+      )
+    ) {
       continue;
     }
 
@@ -73,33 +91,55 @@ export function classifyModul2ItemName(rawName: string): "remedial" | "mtA" | "m
   const name = rawName.trim();
   if (!name) return null;
   if (/dummy|draft/i.test(name)) return null;
-  if (/\[\s*m1\s*\]|\bmodul\s*1\b|\[\s*m3\s*\]|\bmodul\s*3\b/i.test(name)) return null;
+  // Jangan pernah mengambil item Modul 1 atau Modul 3 (Week 15 / Micro Tutoring 2 / MT2 / Try Out UAS)
+  if (
+    /\[\s*m1\s*\]|\bmodul\s*1\b|\[\s*m3\s*\]|\bmodul\s*3\b|\[\s*week\s*15\s*\]|micro\s*tutoring\s*2(?:[-_.:]|\b)|\bmt\s*2(?:[-_.:]|\b)|try\s*out\s*uas/i.test(
+      name
+    )
+  ) {
+    return null;
+  }
 
-  // Cek Remedial terlebih dahulu agar item seperti "Remedial MT A/B" tidak masuk ke MT A atau MT B
-  if (/remed(ial|i)?/i.test(name)) {
+  // Cek Remedial terlebih dahulu agar item seperti "Remedial MT1-A/B" masuk ke kolom Remedial (tidak dikalkulasi ke Total)
+  if (/remed(ial|i)?|susulan/i.test(name)) {
     return "remedial";
   }
 
-  // Deteksi MT A (Mid Test A / [M2] MT A / MT - A / Mid-Test Bagian A)
+  // Deteksi MT A Modul 2 (di CeLOE: "MT1-A · Micro Tutoring: Loop & Fondasi", "[WEEK 14] MICRO TUTORING 1.A", atau "MT A")
   if (
-    /\bmt\s*[-_:]?\s*a\b/i.test(name) ||
-    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?a(?:\b|[\s\-_:)\]])/i.test(
+    /\bmt\s*1?\s*[-_.:]?\s*a\b/i.test(name) ||
+    /micro\s*tutoring\s*1\s*[-_.:]?\s*a\b/i.test(name) ||
+    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*1?\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?a(?:\b|[\s\-_:)\]])/i.test(
       name
     )
   ) {
     return "mtA";
   }
 
-  // Deteksi MT B (Mid Test B / [M2] MT B / MT - B / Mid-Test Bagian B)
+  // Deteksi MT B Modul 2 (di CeLOE: "MT1-B · Micro Tutoring: Nested Loop & String", "[WEEK 14] MICRO TUTORING 1.B", atau "MT B")
   if (
-    /\bmt\s*[-_:]?\s*b\b/i.test(name) ||
-    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?b(?:\b|[\s\-_:)\]])/i.test(
+    /\bmt\s*1?\s*[-_.:]?\s*b\b/i.test(name) ||
+    /micro\s*tutoring\s*1\s*[-_.:]?\s*b\b/i.test(name) ||
+    /(?:mid\s*[-_]?\s*test|\[\s*mt\s*\]|\[\s*m2\s*\]|\bmodul\s*2\b)[\s\-_:(\[]*(?:mt\s*1?\s*)?(?:bagian\s*|part\s*|tipe\s*|kode\s*|soal\s*|sesi\s*)?b(?:\b|[\s\-_:)\]])/i.test(
       name
     )
   ) {
     return "mtB";
   }
 
+  return null;
+}
+
+export function classifyModul3ItemName(rawName: string): "mt2A" | "mt2B" | "tryOut" | null {
+  const name = rawName.trim();
+  if (!name) return null;
+  if (/dummy|draft/i.test(name)) return null;
+  if (/\[\s*m1\s*\]|\bmodul\s*1\b|\[\s*m2\s*\]|\bmodul\s*2\b|\bmt\s*1(?:[-_.:]|\b)|micro\s*tutoring\s*1(?:[-_.:]|\b)/i.test(name)) {
+    return null;
+  }
+  if (/try\s*out\s*uas/i.test(name)) return "tryOut";
+  if (/\bmt\s*2\s*[-_.:]?\s*a\b/i.test(name) || /micro\s*tutoring\s*2\s*[-_.:]?\s*a\b/i.test(name)) return "mt2A";
+  if (/\bmt\s*2\s*[-_.:]?\s*b\b/i.test(name) || /micro\s*tutoring\s*2\s*[-_.:]?\s*b\b/i.test(name)) return "mt2B";
   return null;
 }
 
@@ -156,7 +196,7 @@ function extractMoodleNim(eu: any): string {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const token = String(body.token || DEFAULT_MOODLE_TOKEN).trim();
+    const token = resolveActiveToken(body.token);
     const classCode: string | undefined = body.classCode;
     const modul: 1 | 2 | 3 =
       Number(body.modul) === 2 ? 2 : Number(body.modul) === 3 ? 3 : 1;
@@ -224,6 +264,35 @@ export async function POST(req: NextRequest) {
     const updatedGradesByClass: Record<string, any[]> = {};
     const detectedItemsSet = new Set<string>();
     const dbUpsertRows: any[] = [];
+
+    // Ambil nilai existing di Supabase (khususnya Remedial manual atau Absensi) agar tidak tertimpa kosong saat sinkronisasi LMS
+    const existingGradeMap = new Map<string, any>();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const supabaseClient =
+      supabaseUrl && supabaseKey
+        ? createClient(supabaseUrl, supabaseKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+        : null;
+
+    if (supabaseClient) {
+      try {
+        const { data: existingRows } = await supabaseClient
+          .from("student_grades")
+          .select("class_code,nim,practice,absensi")
+          .eq("modul", modul)
+          .in("class_code", targetClasses);
+        if (Array.isArray(existingRows)) {
+          for (const er of existingRows) {
+            existingGradeMap.set(`${er.class_code}:${String(er.nim).trim()}`, er);
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
 
     for (const clsCode of targetClasses) {
       const existingRoster = MOODLE_STUDENTS_BY_CLASS[clsCode] || [];
@@ -305,17 +374,27 @@ export async function POST(req: NextRequest) {
 
                   if (modul === 2) {
                     const parsedM2 = parseModul2GradeItems(ug.gradeitems, detectedItemsSet);
+                    const prevSaved = existingGradeMap.get(`${clsCode}:${expectedNim}`);
+                    const remedialVal =
+                      parsedM2.remedial !== null
+                        ? parsedM2.remedial.toString()
+                        : prevSaved?.practice
+                        ? String(prevSaved.practice)
+                        : "";
+                    const absensiVal = prevSaved?.absensi
+                      ? String(prevSaved.absensi)
+                      : student.absensi || "";
                     const rowObj = {
                       nim: student.nim,
                       name: student.name,
-                      // Mapping Modul 2: warmingUp = MT A (50%), preTest = MT B (50%), practice = Remedial (Info)
+                      // Mapping Modul 2: warmingUp = MT A (50%), preTest = MT B (50%), practice = Remedial (Tidak dikalkulasi ke Total)
                       warmingUp: parsedM2.mtA !== null ? parsedM2.mtA.toString() : "",
                       preTest: parsedM2.mtB !== null ? parsedM2.mtB.toString() : "",
-                      practice: parsedM2.remedial !== null ? parsedM2.remedial.toString() : "",
+                      practice: remedialVal,
                       jurnal: "",
                       postTest: "",
                       enrollLms: "SUDAH" as const,
-                      absensi: student.absensi || "",
+                      absensi: absensiVal,
                       assistantCode: student.assistantCode,
                       group: student.group,
                     };
@@ -430,17 +509,11 @@ export async function POST(req: NextRequest) {
     }
 
     // Simpan otomatis hasil tarik LMS ke Supabase agar semua akun asisten tersinkron
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (supabaseUrl && supabaseKey && dbUpsertRows.length > 0) {
+    if (supabaseClient && dbUpsertRows.length > 0) {
       try {
-        const supabase = createClient(supabaseUrl, supabaseKey, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
         for (let i = 0; i < dbUpsertRows.length; i += 100) {
           const slice = dbUpsertRows.slice(i, i + 100);
-          await supabase
+          await supabaseClient
             .from("student_grades")
             .upsert(slice, { onConflict: "modul,class_code,nim" });
         }
@@ -469,7 +542,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const token = searchParams.get("token") || DEFAULT_MOODLE_TOKEN;
+  const token = resolveActiveToken(searchParams.get("token"));
 
   try {
     const siteInfoUrl = `${MOODLE_BASE_URL}/webservice/rest/server.php?wstoken=${encodeURIComponent(

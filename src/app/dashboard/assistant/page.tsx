@@ -511,12 +511,12 @@ export default function AssistantDashboard() {
   const [gradeLocked, setGradeLocked] = useState(false);
 
   // Live LMS Sync & Token Management
-  const [lmsToken, setLmsToken] = useState<string>("fc6d5658f31cb68d90907134703b5694");
+  const [lmsToken, setLmsToken] = useState<string>("6c38aa62b4d58e4fee194f849e1d7562");
   const [isLmsSyncing, setIsLmsSyncing] = useState<boolean>(false);
   const [lmsLastSyncTime, setLmsLastSyncTime] = useState<string>("Tersinkronisasi");
   const [lmsSyncMessage, setLmsSyncMessage] = useState<string | null>(null);
   const [isLmsTokenModalOpen, setIsLmsTokenModalOpen] = useState<boolean>(false);
-  const [inputToken, setInputToken] = useState<string>("fc6d5658f31cb68d90907134703b5694");
+  const [inputToken, setInputToken] = useState<string>("6c38aa62b4d58e4fee194f849e1d7562");
 
   // State Dokumentasi 3 Section: Sebelum, Sedang, Sesudah
   const [docPhase, setDocPhase] = useState<"sebelum" | "sedang" | "sesudah">("sebelum");
@@ -806,7 +806,12 @@ export default function AssistantDashboard() {
                   enrollLms: inc.enrollLms || row.enrollLms,
                   warmingUp: inc.warmingUp ?? row.warmingUp,
                   preTest: inc.preTest ?? row.preTest,
-                  practice: inc.practice ?? row.practice,
+                  practice:
+                    m === 2
+                      ? inc.practice !== "" && inc.practice !== undefined
+                        ? inc.practice
+                        : row.practice
+                      : inc.practice ?? row.practice,
                   jurnal: inc.jurnal ?? row.jurnal,
                   postTest: inc.postTest ?? row.postTest,
                 };
@@ -1087,10 +1092,11 @@ export default function AssistantDashboard() {
       return "0.00";
     }
     if (modul === 2) {
-      // Modul 2 (Mid Test): MT A (50%) + MT B (50%). Nilai Remedial (row.practice) TIDAK dikalkulasikan.
+      // Modul 2 (Micro Tutoring): MT A (50%) + MT B (50%). Nilai Remedial (row.practice) TIDAK dikalkulasikan.
       const mtA = parseFloat(row.warmingUp) || 0;
       const mtB = parseFloat(row.preTest) || 0;
-      return ((mtA * 0.50) + (mtB * 0.50)).toFixed(2);
+      const avg = Math.round(((mtA + mtB) / 2 + Number.EPSILON) * 100) / 100;
+      return avg.toFixed(2);
     }
     const wu = parseFloat(row.warmingUp) || 0;
     const pre = parseFloat(row.preTest) || 0;
@@ -6017,7 +6023,7 @@ export default function AssistantDashboard() {
                   <span>Token Aktif Resmi:</span>
                 </div>
                 <div className="text-[10px] break-all opacity-90">
-                  fc6d5658f31cb68d90907134703b5694
+                  6c38aa62b4d58e4fee194f849e1d7562
                 </div>
                 <div className="text-[10px] opacity-75">
                   Pemilik: MAURELLIO CHRISTOPHER YONATHAN
@@ -6029,10 +6035,10 @@ export default function AssistantDashboard() {
               <button
                 type="button"
                 onClick={() => {
-                  setInputToken("fc6d5658f31cb68d90907134703b5694");
-                  setLmsToken("fc6d5658f31cb68d90907134703b5694");
+                  setInputToken("6c38aa62b4d58e4fee194f849e1d7562");
+                  setLmsToken("6c38aa62b4d58e4fee194f849e1d7562");
                   if (typeof window !== "undefined") {
-                    localStorage.setItem("EDM_LMS_TOKEN", "fc6d5658f31cb68d90907134703b5694");
+                    localStorage.setItem("EDM_LMS_TOKEN", "6c38aa62b4d58e4fee194f849e1d7562");
                   }
                   setIsLmsTokenModalOpen(false);
                   syncLiveGrades();
