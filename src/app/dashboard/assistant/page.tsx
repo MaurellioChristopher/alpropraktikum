@@ -1444,10 +1444,10 @@ export default function AssistantDashboard() {
           <div className="space-y-6">
 
             {/* HERO GREETING BANNER WITH OFFICIAL EDM 3 MASCOTS */}
-            <div className="relative rounded-[2.5rem] border border-purple-200/80 dark:border-purple-900/40 p-5 sm:p-7 lg:p-8 shadow-sm overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-5 min-h-[240px] transition-all">
+            <div className="relative rounded-[2rem] lg:rounded-[2.5rem] border border-purple-200/80 dark:border-purple-900/40 bg-gradient-to-br from-[#EFEAFF] via-[#F4EEFF] to-[#FCEEF8] p-5 sm:p-7 lg:p-8 shadow-sm overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-5 min-h-[240px] transition-all">
               
-              {/* FULL PANORAMIC BACKGROUND — Hero_Background_EDM_3Maskot.png */}
-              <div className="absolute inset-0 z-0 pointer-events-none select-none">
+              {/* FULL PANORAMIC BACKGROUND — Desktop only (untouched!) */}
+              <div className="hidden lg:block absolute inset-0 z-0 pointer-events-none select-none">
                 <Image
                   src="/images/hero-bg-edm-3maskot.png"
                   alt="EDM Hero Background"
@@ -1459,7 +1459,7 @@ export default function AssistantDashboard() {
               </div>
 
               {/* Left Column: Greeting, Real SI'50 Class Chips & Action Button */}
-              <div className="space-y-3.5 max-w-md relative z-10">
+              <div className="space-y-3 lg:space-y-3.5 max-w-md relative z-10">
                 <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
                   ALPRO • Peringatan • Modul 1
                 </div>
@@ -1474,7 +1474,7 @@ export default function AssistantDashboard() {
                 </div>
 
                 {/* Real Class Chips for current assistant */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 lg:pt-1">
                   {(duty.allMyShifts.length > 0
                     ? duty.allMyShifts.map((s) => ({ code: s.shift.classCode, name: s.shift.className }))
                     : [
@@ -1498,7 +1498,7 @@ export default function AssistantDashboard() {
                 </div>
 
                 {/* Primary Action Button + Carousel Dots Indicator */}
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex items-center justify-between lg:justify-start gap-3 pt-1 lg:pt-2">
                   <button
                     type="button"
                     onClick={() => switchTab("absensi")}
@@ -1515,7 +1515,20 @@ export default function AssistantDashboard() {
                 </div>
               </div>
 
-              {/* Spacer — mascots visible through panoramic background image */}
+              {/* Mobile / PWA Shortcut Mascot Frame (< lg only) — Shows all 3 mascots cleanly without cropping */}
+              <div className="lg:hidden relative z-10 w-full -mx-1 px-1">
+                <div className="relative w-full aspect-[16/8.2] rounded-2xl overflow-hidden bg-gradient-to-b from-[#EDE6FF]/40 to-[#FFFFFF]/40">
+                  <Image
+                    src="/images/edm-3maskot-cutout.png"
+                    alt="3 Maskot EDM Laboratory"
+                    fill
+                    priority
+                    className="object-contain object-bottom scale-[1.04]"
+                  />
+                </div>
+              </div>
+
+              {/* Spacer — mascots visible through panoramic background image on desktop */}
               <div className="hidden lg:block flex-1 min-h-[160px] pointer-events-none select-none" />
 
               {/* Right: Floating Status Card with Real Duty Telemetry */}

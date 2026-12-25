@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const viewport: Viewport = {
-  themeColor: "#FFFFFF",
+  themeColor: "#F0F2F6",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "EDM-ALPRO",
   },
   icons: {
