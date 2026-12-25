@@ -254,8 +254,19 @@ export function DashboardSidebar({
             className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
             onClick={onCloseMobile}
           />
-          <div className="relative w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#7C3AED] via-[#6D28D9] to-[#5B21B6] dark:from-[#3B1977] dark:via-[#281156] dark:to-[#170836] text-white shadow-2xl z-10 flex flex-col border-r border-purple-400/30">
-            <div className="absolute top-4 right-4 z-20">
+          <div
+            className="relative w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#7C3AED] via-[#6D28D9] to-[#5B21B6] dark:from-[#3B1977] dark:via-[#281156] dark:to-[#170836] text-white shadow-2xl z-10 flex flex-col border-r border-purple-400/30"
+            style={{
+              paddingTop: "max(1rem, env(safe-area-inset-top, 0px))",
+              paddingBottom: "env(safe-area-inset-bottom, 0px)",
+            }}
+          >
+            <div
+              className="absolute right-4 z-20"
+              style={{
+                top: "max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.85rem))",
+              }}
+            >
               <button
                 type="button"
                 onClick={onCloseMobile}
